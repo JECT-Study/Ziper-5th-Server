@@ -10,7 +10,7 @@ public record TrashCleanupProperties(Boolean enabled, String cron, String zone, 
 	@ConstructorBinding
 	public TrashCleanupProperties {
 		enabled = enabled == null ? Boolean.TRUE : enabled;
-		cron = cron == null || cron.isBlank() ? "0 0 3 * * *" : cron.trim();
+		cron = cron == null || cron.isBlank() ? "0 0 1 * * *" : cron.trim();
 		zone = zone == null || zone.isBlank() ? "Asia/Seoul" : zone.trim();
 		ZoneId.of(zone);
 		chunkSize = chunkSize == null ? 100 : chunkSize;

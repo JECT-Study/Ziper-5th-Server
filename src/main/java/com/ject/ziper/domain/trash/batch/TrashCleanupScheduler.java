@@ -21,7 +21,7 @@ public class TrashCleanupScheduler {
 		this.coordinator = coordinator;
 	}
 
-	@Scheduled(cron = "${app.trash.cleanup.cron:0 0 3 * * *}", zone = "${app.trash.cleanup.zone:Asia/Seoul}")
+	@Scheduled(cron = "${app.trash.cleanup.cron:0 0 1 * * *}", zone = "${app.trash.cleanup.zone:Asia/Seoul}")
 	public void cleanupExpiredProducts() {
 		long started = System.nanoTime();
 		try {
