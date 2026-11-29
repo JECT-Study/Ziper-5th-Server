@@ -1,6 +1,9 @@
 package com.ject.ziper.domain.product.service;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,6 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ject.ziper.domain.file.service.FileImageService;
+import com.ject.ziper.domain.file.service.ImageMirrorService;
 import com.ject.ziper.domain.product.dto.PurchaseProductResponse;
 import com.ject.ziper.domain.product.dto.PurchasedProductCursor;
 import com.ject.ziper.domain.product.dto.PurchasedProductItemResponse;
@@ -35,22 +39,25 @@ public class PurchasedProductService {
 	private final PurchasedProductRepository purchased;
 	private final AdvisoryLockRepository locks;
 	private final FileImageService images;
+	private final ImageMirrorService imageMirrorService;
 	private final TransactionTemplate readTransaction;
 	private final Clock clock;
 
 	@Autowired
 	public PurchasedProductService(ProductCardRepository cards, PurchasedProductRepository purchased,
-			AdvisoryLockRepository locks, FileImageService images, PlatformTransactionManager transactions) {
-		this(cards, purchased, locks, images, transactions, Clock.systemUTC());
+			AdvisoryLockRepository locks, FileImageService images, ImageMirrorService imageMirrorService,
+			PlatformTransactionManager transactions) {
+		this(cards, purchased, locks, images, imageMirrorService, transactions, Clock.systemUTC());
 	}
 
 	public PurchasedProductService(ProductCardRepository cards, PurchasedProductRepository purchased,
-			AdvisoryLockRepository locks, FileImageService images, PlatformTransactionManager transactions,
-			Clock clock) {
+			AdvisoryLockRepository locks, FileImageService images, ImageMirrorService imageMirrorService,
+			PlatformTransactionManager transactions, Clock clock) {
 		this.cards = cards;
 		this.purchased = purchased;
 		this.locks = locks;
 		this.images = images;
+		this.imageMirrorService = imageMirrorService;
 		this.readTransaction = new TransactionTemplate(transactions);
 		this.readTransaction.setReadOnly(true);
 		this.clock = clock;
@@ -61,15 +68,46 @@ public class PurchasedProductService {
 		if (cardId == null || cardId <= 0L) {
 			throw new BusinessException(ErrorCode.PRODUCT_CARD_NOT_FOUND);
 		}
+		locks.lock("board:" + userId);
 		locks.lock(ProductCardRegistrationService.PRODUCT_CARD_LOCK_PREFIX + userId);
 		ProductCard card = cards.findLockedByIdAndUserIdAndDeletedFalse(cardId, userId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_CARD_NOT_FOUND));
+		Instant now = clock.instant();
+		int affectedBoardCount = purchased.countActiveBoards(userId, cardId);
+		purchased.softDeleteActiveBoardLinks(cardId, now);
 		if (card.getStatus() != ProductCardStatus.PURCHASED) {
-			card.markPurchased(clock.instant());
+			card.markPurchased(now);
 			cards.saveAndFlush(card);
 		}
-		return new PurchaseProductResponse(cardId, ProductCardStatus.PURCHASED,
-				purchased.countActiveBoards(userId, cardId));
+		return new PurchaseProductResponse(cardId, ProductCardStatus.PURCHASED, affectedBoardCount);
+	}
+
+	@Transactional
+	public void deletePurchased(Long userId, List<Long> productIds) {
+		if (productIds == null || productIds.isEmpty() || productIds.stream().anyMatch(id -> id == null || id <= 0L)) {
+			throw new BusinessException(ErrorCode.INVALID_PRODUCT_CARD_INPUT);
+		}
+		List<Long> distinctIds = new ArrayList<>(new LinkedHashSet<>(productIds));
+		distinctIds.sort(Long::compareTo);
+		locks.lock("board:" + userId);
+		locks.lock(ProductCardRegistrationService.PRODUCT_CARD_LOCK_PREFIX + userId);
+		List<ProductCard> selected = new ArrayList<>();
+		for (Long cardId : distinctIds) {
+			ProductCard card = cards.findLockedByIdAndUserIdAndDeletedFalse(cardId, userId)
+					.orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_CARD_NOT_FOUND));
+			if (card.getStatus() != ProductCardStatus.PURCHASED) {
+				throw new BusinessException(ErrorCode.PRODUCT_CARD_NOT_FOUND);
+			}
+			selected.add(card);
+		}
+		Instant now = clock.instant();
+		for (ProductCard card : selected) {
+			imageMirrorService.lockActiveJobsForCard(card.getId());
+			imageMirrorService.cancelPendingMirrorJobs(card.getId());
+			purchased.softDeleteActiveBoardLinks(card.getId(), now);
+			card.softDelete(now);
+		}
+		cards.saveAllAndFlush(selected);
 	}
 
 	public PurchasedProductListResponse getPurchased(Long userId, String sort, String cursor, Integer size) {

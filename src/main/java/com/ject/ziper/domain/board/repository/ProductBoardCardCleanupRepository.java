@@ -22,12 +22,13 @@ public class ProductBoardCardCleanupRepository {
 	}
 
 	public List<Long> findCardIdsByBoardId(Long boardId) {
-		return jdbc.queryForList("SELECT card_id FROM ziper.product_board_card WHERE board_id = ?", Long.class,
+		return jdbc.queryForList(
+				"SELECT card_id FROM ziper.product_board_card WHERE board_id = ? AND is_deleted = FALSE", Long.class,
 				boardId);
 	}
 
 	public int deleteBoardCardLinks(Long boardId) {
-		return jdbc.update("DELETE FROM ziper.product_board_card WHERE board_id = ?", boardId);
+		return jdbc.update("DELETE FROM ziper.product_board_card WHERE board_id = ? AND is_deleted = FALSE", boardId);
 	}
 
 	public int softDeleteOrphanCards(Long userId, List<Long> cardIds, Instant deletedAt) {
@@ -46,6 +47,7 @@ public class ProductBoardCardCleanupRepository {
 					WHERE pc.user_id = :userId
 					  AND pc.id IN (:cardIds)
 					  AND pc.is_deleted = FALSE
+					  AND pc.status = 'PLANNED'
 					  AND NOT EXISTS (
 					      SELECT 1
 					      FROM ziper.product_board_card pbc

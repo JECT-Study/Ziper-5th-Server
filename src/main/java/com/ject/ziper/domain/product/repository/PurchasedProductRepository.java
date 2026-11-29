@@ -3,6 +3,7 @@ package com.ject.ziper.domain.product.repository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.sql.Timestamp;
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,16 +25,23 @@ public class PurchasedProductRepository {
 	}
 
 	public int countActiveBoards(Long userId, Long cardId) {
-		// V13의 연결 소프트 삭제 컬럼이 배포되기 전과 후에 모두 활성 연결만 센다.
 		Integer count = jdbc.queryForObject("""
 				SELECT COUNT(*)
 				FROM ziper.product_board_card pbc
 				JOIN ziper.product_boards pb ON pb.id = pbc.board_id
 				WHERE pbc.card_id = :cardId
-				  AND COALESCE((to_jsonb(pbc)->>'is_deleted')::boolean, FALSE) = FALSE
+				  AND pbc.is_deleted = FALSE
 				  AND pb.user_id = :userId AND pb.is_deleted = FALSE
 				""", new MapSqlParameterSource().addValue("cardId", cardId).addValue("userId", userId), Integer.class);
 		return count == null ? 0 : count;
+	}
+
+	public int softDeleteActiveBoardLinks(Long cardId, Instant deletedAt) {
+		return jdbc.getJdbcTemplate().update("""
+				UPDATE ziper.product_board_card
+				SET is_deleted = TRUE, deleted_at = ?
+				WHERE card_id = ? AND is_deleted = FALSE
+				""", Timestamp.from(deletedAt), cardId);
 	}
 
 	public int countPurchased(Long userId) {

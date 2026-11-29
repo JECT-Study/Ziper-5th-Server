@@ -91,8 +91,9 @@
   - 클라이언트 관측 보고는 보고자 본인 카드에 즉시 반영하고, 서로 다른 사용자 2명 이상이 24시간 이내 동일 상태를 보고하거나 서버 배치(`JEC-9`)가 직접 확인한 경우에만 공유 상태(`product_links`) 갱신 및 전파
   - `REMOVED`·`SOLD_OUT` 상태 상품은 품절·접근 불가 상태로 표시하고 재발견 대상에서 제외 (`link_status NOT IN ('REMOVED', 'SOLD_OUT')` 대상만 노출)
 - **구매 완료 처리**:
-  - 상세·목록·재발견에서 `[구매 완료]` 선택 시 모든 일반 보드와 재발견 대상에서 제외
+  - 상세·목록·재발견에서 `[구매 완료]` 선택 시 연결된 모든 일반 보드 관계를 소프트 삭제하고 재발견 대상에서 제외
   - 별도 보드 행 생성 없이 전용 **'구매 완료 목록'**에서 상품당 1회만 노출
+  - 구매 완료 목록에서 1개 또는 여러 상품을 선택해 삭제하면 카드가 즉시 30일 휴지통으로 이동. 휴지통 복구 시 기존 방식대로 보드를 새로 선택하고 구매 예정 상태로 복귀
 - **삭제 범위 구분**:
   - **개별 보드에서만 상품 제거**: 해당 보드 연결만 해제 (다른 보드에는 유지, 어느 보드에도 안 남은 **고아 상품**이 되면 30일 휴지통 이동)
   - **보드 자체 삭제**: 해당 보드 연결 해제 후, 어느 보드에도 안 남은 **고아 상품만 30일 휴지통 이동** (다른 보드에도 담긴 상품은 유지)
@@ -186,7 +187,7 @@
    - 재발견 단계 도메인: `rediscovery_stage BETWEEN 0 AND 2`.
 4. **`ziper.product_board_card`**
    - 매핑 고유성: `UNIQUE (board_id, card_id)`.
-   - **매핑 보존 원칙**: 상품 전체 삭제(`is_deleted = TRUE`)나 구매 완료(`status = 'PURCHASED'`) 전환 시 `product_board_card` 행을 물리 삭제하지 않고 유지한다. 일반 보드 상품 조회 쿼리에서 반드시 `pc.is_deleted = FALSE AND pc.status = 'PLANNED'` 조건을 결합해 필터링한다. (휴지통 목록에서 전체 삭제 카드의 활성 `previousBoardIds` 힌트 제공 및 예비 서버 Undo 확장에 활용)
+   - 구매 완료(`status = 'PURCHASED'`) 전환 시 모든 활성 `product_board_card` 연결을 소프트 삭제한다. 상품 상세의 전체 삭제는 기존 연결 행을 보존한다. 일반 보드 상품 조회는 `pc.is_deleted = FALSE AND pc.status = 'PLANNED'`로 필터링하며, 구매 완료 목록은 카드 기준으로 조회한다. 구매 완료 목록 삭제 후 휴지통 복구에서는 보드를 새로 선택한다.
 5. **`ziper.tags` & `ziper.product_card_tags`**
    - `tags.title`: 유니코드 NFC로 정규화하고 선행 공백·`#` 접두부를 반복 제거한 뒤 앞뒤 공백을 제거하고 내부 연속 공백을 한 칸으로 줄인 비공백 문자열(제어·서식 문자 포함 시 `INVALID_TAG_TITLE`, 커스텀 태그 권장 최대 6자). 대소문자는 구분한다.
    - 기본 시드: `('봄', TRUE), ('여름', TRUE), ('가을', TRUE), ('겨울', TRUE)` (`user_id IS NULL`, 삭제 불가).
@@ -213,7 +214,8 @@
 | **3. 개별 보드에서 상품 제거** (`3.2.3`) | • 해당 `board_id`와 `card_id`가 현재 유저 소유 | • `DELETE FROM ziper.product_board_card WHERE board_id = :boardId AND card_id = :cardId`<br>• 남은 활성 보드(`pb.is_deleted = FALSE`) 연결 수를 카운트하여 **`0`개이면**: `card.is_deleted = TRUE`, `card.deleted_at = now()` | 다른 보드에 연결이 남아 있으면 유지, 0개(고아 상품)면 휴지통 이동 |
 | **4. 보드 자체 삭제** (`RQ-BOR-D7`) | • `board.modifiable == TRUE`<br>• `board.is_deleted == FALSE` | • 해당 보드의 `product_board_card` 연결 삭제 및 보드 삭제 처리 (`board.is_deleted = TRUE, deleted_at = now()`)<br>• 해당 보드에 속했던 카드들 중 남은 활성 보드 연결이 **`0`개인 고아 카드들만** 일괄 `is_deleted = TRUE, deleted_at = now()` 갱신 | 다른 활성 보드에도 속한 카드는 유지되고 고아 카드만 휴지통 이동 |
 | **5. 상품 전체 삭제 (상세/재발견)** (`RQ-DTL-56`, `RQ-RED-E5`) | • `card.user_id == currentUserId`<br>• `card.is_deleted == FALSE` | • `card.is_deleted = TRUE`, `card.deleted_at = now()`, `card.updated_at = now()`<br>• **`product_board_card` 행은 삭제하지 않고 유지** | 모든 일반 보드 및 재발견에서 즉시 제외, 휴지통 복구 시 활성 원래 보드 힌트(`previousBoardIds`) 제공 가능 |
-| **6. 구매 완료 전환 (상세/목록/재발견)** (`RQ-DTL-54`, `RQ-RED-E4`) | • `card.user_id == currentUserId`<br>• `card.is_deleted == FALSE` | • `card.status = 'PURCHASED'`, `card.updated_at = now()`<br>• **`product_board_card` 행은 삭제하지 않고 유지** | 일반 보드 및 재발견에서 제외, 구매 완료 목록에만 단일 카드로 노출 |
+| **6. 구매 완료 전환 (상세/목록/재발견)** (`RQ-DTL-54`, `RQ-RED-E4`) | • `card.user_id == currentUserId`<br>• `card.is_deleted == FALSE` | • 모든 활성 `product_board_card` 연결을 소프트 삭제<br>• `card.status = 'PURCHASED'`, `card.updated_at = now()` | 일반 보드 및 재발견에서 제외, 구매 완료 목록에만 단일 카드로 노출 |
+| **6-1. 구매 완료 목록 삭제** | • 선택한 모든 카드가 본인 소유의 활성 `PURCHASED` 상품 | • 선택한 모든 카드의 남은 활성 보드 연결을 소프트 삭제하고 `is_deleted = TRUE`, `deleted_at = now()`로 변경<br>• 한 카드라도 유효하지 않으면 전체 요청 거절 | 개별·다중 선택 모두 즉시 휴지통 이동 |
 | **7. 재발견 `[유지]` 선택** (`RQ-RED-E3`) | • `card.status == 'PLANNED'` AND `card.is_deleted == FALSE` | • `oldStage == 0` 이면 `newStage = 1`, `interval = 30 days`<br>• `oldStage >= 1` 이면 `newStage = 2`, `interval = 90 days`<br>• `card.rediscovery_stage = newStage`, `card.last_interacted_at = now()`, `card.next_rediscovery_at = now() + interval`<br>• `user_card_events`에 `REDISCOVERY_KEEP` 기록 | 30일 또는 90일 동안 재발견 큐에서 제외 |
 | **8. 휴지통 지정 복구** (`RQ-TRH-F2`) | • `card.is_deleted == TRUE`<br>• 요청한 `targetBoardIds`가 모두 활성 보드(1개 이상) | • 기존 `product_board_card`에서 해당 `card_id` 행 모두 삭제 후 `targetBoardIds`로 새로 삽입<br>• `card.is_deleted = FALSE`, `card.deleted_at = NULL`, `card.status = 'PLANNED'`, `card.rediscovery_stage = 0`, `card.next_rediscovery_at = now() + 14d` | 지정한 보드들로 상품 복구 완료 |
 | **9. 휴지통 영구 삭제 (수동 / 30일 만료)** (`RQ-TRH-F1`) | • 수동: `card.is_deleted == TRUE`<br>• 배치: `card.is_deleted == TRUE AND card.deleted_at <= now() - INTERVAL '30 days'` | • `DELETE FROM ziper.product_cards WHERE id = :cardId` (`ON DELETE CASCADE`로 매핑·이벤트 함께 삭제) | DB에서 영구 파기 |

@@ -3,6 +3,7 @@ package com.ject.ziper.domain.product;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -66,7 +68,7 @@ class PurchasedProductIntegrationTest extends PostgresTestSupport {
 	}
 
 	@Test
-	void 두보드에담긴상품_구매완료하면_연결은유지하고일반보드에서제외하며목록에는한번만나온다() throws Exception {
+	void 두보드에담긴상품_구매완료하면_모든연결을해제하고목록에는한번만나온다() throws Exception {
 		Long firstBoard = insertBoard("첫 보드");
 		Long secondBoard = insertBoard("둘째 보드");
 		Long cardId = insertCard(userId, "multi", 30000, false, false, 2);
@@ -86,8 +88,12 @@ class PurchasedProductIntegrationTest extends PostgresTestSupport {
 
 		assertThat(jdbc.queryForObject("SELECT status FROM ziper.product_cards WHERE id = ?", String.class, cardId))
 				.isEqualTo("PURCHASED");
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ziper.product_board_card WHERE card_id = ?", Integer.class,
+		assertThat(jdbc.queryForObject(
+				"SELECT COUNT(*) FROM ziper.product_board_card WHERE card_id = ? AND is_deleted = TRUE", Integer.class,
 				cardId)).isEqualTo(2);
+		assertThat(jdbc.queryForObject(
+				"SELECT COUNT(*) FROM ziper.product_board_card WHERE card_id = ? AND is_deleted = FALSE", Integer.class,
+				cardId)).isZero();
 		for (Long boardId : List.of(firstBoard, secondBoard)) {
 			mvc.perform(
 					get("/api/v1/boards/{boardId}/products", boardId).header(HttpHeaders.AUTHORIZATION, bearer(token)))
@@ -102,6 +108,71 @@ class PurchasedProductIntegrationTest extends PostgresTestSupport {
 				.andExpect(jsonPath("$.items[0].price").value(30000))
 				.andExpect(jsonPath("$.items[0].imageUrl").value("https://image.example/multi.jpg"))
 				.andExpect(jsonPath("$.items[0].tag.title").value("봄"));
+	}
+
+	@Test
+	void 구매완료상품_개별삭제하면_즉시휴지통상태가된다() throws Exception {
+		Long boardId = insertBoard("구매 보드");
+		Long cardId = insertCard(userId, "single-delete", 100, false, false, 0);
+		linkCard(boardId, cardId);
+		mvc.perform(post("/api/v1/products/{cardId}/purchase", cardId).header(HttpHeaders.AUTHORIZATION, bearer(token)))
+				.andExpect(status().isOk());
+
+		mvc.perform(delete(LIST_PATH).header(HttpHeaders.AUTHORIZATION, bearer(token))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"productIds\":[" + cardId + "]}"))
+				.andExpect(status().isNoContent());
+		assertThat(
+				jdbc.queryForObject("SELECT is_deleted FROM ziper.product_cards WHERE id = ?", Boolean.class, cardId))
+				.isTrue();
+		assertThat(
+				jdbc.queryForObject("SELECT deleted_at FROM ziper.product_cards WHERE id = ?", Timestamp.class, cardId))
+				.isNotNull();
+		mvc.perform(get(LIST_PATH).header(HttpHeaders.AUTHORIZATION, bearer(token))).andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalCount").value(0));
+	}
+
+	@Test
+	void 구매완료뒤기존보드_삭제하면_구매완료상품은휴지통으로이동하지않는다() throws Exception {
+		Long boardId = insertBoard("삭제할 보드");
+		Long cardId = insertCard(userId, "board-deleted-after-purchase", 100, false, false, 0);
+		linkCard(boardId, cardId);
+		mvc.perform(post("/api/v1/products/{cardId}/purchase", cardId).header(HttpHeaders.AUTHORIZATION, bearer(token)))
+				.andExpect(status().isOk());
+
+		mvc.perform(delete("/api/v1/boards/{boardId}", boardId).header(HttpHeaders.AUTHORIZATION, bearer(token)))
+				.andExpect(status().isNoContent());
+		assertThat(
+				jdbc.queryForObject("SELECT is_deleted FROM ziper.product_cards WHERE id = ?", Boolean.class, cardId))
+				.isFalse();
+		assertThat(jdbc.queryForObject("SELECT status FROM ziper.product_cards WHERE id = ?", String.class, cardId))
+				.isEqualTo("PURCHASED");
+		mvc.perform(get(LIST_PATH).header(HttpHeaders.AUTHORIZATION, bearer(token))).andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalCount").value(1));
+	}
+
+	@Test
+	void 구매완료상품들_다중삭제하면_모두휴지통으로이동한다() throws Exception {
+		Long first = insertCard(userId, "multi-delete-first", 100, true, false, 0);
+		Long second = insertCard(userId, "multi-delete-second", 200, true, false, 0);
+		mvc.perform(delete(LIST_PATH).header(HttpHeaders.AUTHORIZATION, bearer(token))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productIds\":[" + first + "," + second + "," + first + "]}"))
+				.andExpect(status().isNoContent());
+		assertThat(
+				jdbc.queryForObject("SELECT COUNT(*) FROM ziper.product_cards WHERE id IN (?, ?) AND is_deleted = TRUE",
+						Integer.class, first, second))
+				.isEqualTo(2);
+	}
+
+	@Test
+	void 구매완료와일반상품_함께삭제하면_전체요청을거절한다() throws Exception {
+		Long purchased = insertCard(userId, "atomic-purchased", 100, true, false, 0);
+		Long planned = insertCard(userId, "atomic-planned", 200, false, false, 0);
+		mvc.perform(delete(LIST_PATH).header(HttpHeaders.AUTHORIZATION, bearer(token))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"productIds\":[" + purchased + "," + planned + "]}")).andExpect(status().isNotFound());
+		assertThat(jdbc.queryForObject("SELECT is_deleted FROM ziper.product_cards WHERE id = ?", Boolean.class,
+				purchased)).isFalse();
 	}
 
 	@Test

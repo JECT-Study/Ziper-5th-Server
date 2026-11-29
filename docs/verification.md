@@ -131,3 +131,9 @@ Windows에서 `gradlew.bat check --console=plain`의 Spotless·Checkstyle·ArchU
 
 - `develop` 기준으로 PostgreSQL 17.6 Testcontainers의 구매 완료 통합 테스트 4개와 OpenAPI 테스트 1개가 통과했습니다. 다중 보드 연결 보존, 일반 보드 목록 제외, 구매 완료 목록 단일 노출, 원본 상품 URL·쇼핑몰·이름·가격·이미지·대표 태그, 저장소 서명 이미지 우선, 최초 등록 최신순과 4종 정렬의 커서 페이지네이션, 타인·삭제 카드 거부를 확인했습니다.
 - Windows `gradlew.bat check`는 443개 중 3개 실패·3개 건너뜀으로 종료했습니다. 실패는 구매 완료 범위 밖의 `AuthIntegrationTest` 만료 토큰 시간 경계 1개와 `ImageMirrorIntegrationTest` 2개입니다. `spotlessCheck`, `checkstyleMain`, `checkstyleTest`는 통과했습니다. Windows의 `test-harness-policy.py`는 심볼릭 링크 생성 권한 부족으로 실패했고, `check-harness-policy.py --repo .`와 `test-pr-policy.py` 10개 테스트는 통과했습니다.
+
+## 2026-11-29 JECT-79 구매 완료 연결 해제·목록 삭제
+
+- PostgreSQL 17.6 Testcontainers의 `PurchasedProductIntegrationTest` 8개가 통과했습니다. 다중 보드 연결 소프트 삭제, 구매 완료 목록 단일 노출, 개별·다중 휴지통 이동, 잘못된 혼합 선택의 전체 거절, 구매 완료 뒤 기존 보드 삭제 시 카드 보존을 확인했습니다.
+- Windows `gradlew.bat check`와 WSL `bash scripts/check.sh`가 통과했습니다. 첫 Windows 실행에서 새 테스트 메서드 이름 2개의 Checkstyle 오류가 나와 이름을 수정한 뒤 전체 검사를 재실행했습니다. WSL 검사는 문서 정책·검사기 자체 테스트·Java 스타일·테스트를 포함합니다.
+- JECT-83 브랜치의 V13 마이그레이션과 이 PR의 V13 파일이 같은 Git blob(`dc2f76ae`)임을 확인했습니다. 두 PR의 실제 병합 및 배포는 검증하지 않았습니다.
