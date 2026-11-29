@@ -379,6 +379,29 @@ class ProductBoardCommandIntegrationTest extends PostgresTestSupport {
 	}
 
 	@Test
+	void 비활성보드연결만남은구매예정상품_마지막활성보드를삭제하면_휴지통으로이동한다() throws Exception {
+		Long inactiveLinkBoardId = createBoardViaApi(accessToken, "비활성 연결 보드");
+		Long targetBoardId = createBoardViaApi(accessToken, "마지막 활성 보드");
+		Long cardId = insertCard(userId, "https://shop.example/inactive-link", "복구한 상품", false, null);
+		linkCardToBoard(inactiveLinkBoardId, cardId);
+		linkCardToBoard(targetBoardId, cardId);
+		jdbc.update(
+				"UPDATE ziper.product_board_card SET is_deleted = TRUE, deleted_at = ? WHERE board_id = ? AND card_id = ?",
+				Timestamp.from(Instant.now().minus(1, ChronoUnit.DAYS)), inactiveLinkBoardId, cardId);
+
+		mvc.perform(delete(BOARDS_PATH + "/" + targetBoardId).header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
+				.andExpect(status().isNoContent());
+
+		CardDeletionState card = readCardState(cardId);
+		assertThat(card.deleted()).isTrue();
+		assertThat(card.deletedAt()).isNotNull();
+		Integer inactiveLinks = jdbc.queryForObject(
+				"SELECT COUNT(*) FROM ziper.product_board_card WHERE board_id = ? AND card_id = ? AND is_deleted = TRUE",
+				Integer.class, inactiveLinkBoardId, cardId);
+		assertThat(inactiveLinks).isEqualTo(1);
+	}
+
+	@Test
 	void 같은이름보드생성이동시에요청될때_병렬실행하면_하나만성공하고나머지는중복오류를반환한다() throws Exception {
 		int concurrency = 4;
 		ExecutorService executor = Executors.newFixedThreadPool(concurrency);

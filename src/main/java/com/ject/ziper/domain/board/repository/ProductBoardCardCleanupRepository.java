@@ -53,6 +53,7 @@ public class ProductBoardCardCleanupRepository {
 					      FROM ziper.product_board_card pbc
 					      JOIN ziper.product_boards pb ON pb.id = pbc.board_id
 					      WHERE pbc.card_id = pc.id
+					        AND pbc.is_deleted = FALSE
 					        AND pb.is_deleted = FALSE
 					  )
 					""", params);
