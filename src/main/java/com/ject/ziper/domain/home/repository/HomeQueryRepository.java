@@ -1,6 +1,5 @@
 package com.ject.ziper.domain.home.repository;
 
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -12,7 +11,6 @@ import com.ject.ziper.domain.product.entity.FallbackIcon;
 import com.ject.ziper.domain.product.entity.ProductImageStatus;
 import com.ject.ziper.domain.product.link.entity.ProductLinkCheckSource;
 import com.ject.ziper.domain.product.link.entity.ProductLinkStatus;
-import com.ject.ziper.domain.rediscovery.repository.RediscoveryQueryRepository;
 
 @Repository
 public class HomeQueryRepository {
@@ -20,17 +18,6 @@ public class HomeQueryRepository {
 
 	public HomeQueryRepository(JdbcTemplate jdbc) {
 		this.jdbc = jdbc;
-	}
-
-	public long countRediscoveryCandidates(long userId, Instant now) {
-		Long count = jdbc.queryForObject("""
-				SELECT COUNT(*)
-				FROM ziper.product_cards pc
-				WHERE pc.user_id = ?
-				  AND pc.next_rediscovery_at <= ?
-				  AND\s""" + RediscoveryQueryRepository.CANDIDATE_STATE_CONDITION, Long.class, userId,
-				Timestamp.from(now));
-		return count != null ? count : 0L;
 	}
 
 	public List<BoardSummaryRow> findActiveBoardsWithProductCount(long userId) {

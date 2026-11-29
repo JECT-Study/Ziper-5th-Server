@@ -140,3 +140,5 @@ Windows에서 `gradlew.bat check --console=plain`의 Spotless·Checkstyle·ArchU
 | `scripts/test-harness-policy.py`, `scripts/check-harness-policy.py --repo .`, `scripts/test-pr-policy.py`, `git diff --check` | 통과 |
 
 첫 테스트 실행에서 Java 텍스트 블록이 줄 끝 공백을 지워 `AND` 뒤 공유 조건이 붙어 버리는(`ANDpc`) SQL 오류를 발견했고, `\s` 이스케이프로 고친 뒤 위 결과를 얻었습니다. Gradle HTML 테스트 보고서는 기본 로캘에서 한글 파일 이름을 쓰지 못해 `LANG=C.UTF-8`로 실행했습니다. `./scripts/check.sh` 한 번에 전체를 실행하지는 않았고, PostgreSQL 17.6 Testcontainers 실행과 CI 결과는 PR에서 확인해야 합니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
+같은 날 후속으로 재발견 대상 판정 규칙을 재발견 도메인에만 두도록 바꿨습니다. 홈 서비스는 `RediscoveryQueryRepository.countCandidates`로 개수만 받고, 대상 상태 조건 상수는 재발견 저장소 내부(`private`)로 옮겼습니다. 같은 로컬 PostgreSQL 16 임시 구성으로 `RediscoveryQuery*`·`HomeQuery*`·`HomeSignedUrlIntegrationTest`와 ArchUnit 규칙 테스트 33개, `spotlessCheck`·`checkstyleMain`·`checkstyleTest`가 통과했습니다. 전체 테스트는 다시 실행하지 않았습니다.

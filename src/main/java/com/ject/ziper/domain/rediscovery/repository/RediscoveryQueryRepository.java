@@ -22,11 +22,12 @@ import com.ject.ziper.domain.tag.dto.TagResponse;
 @Repository
 public class RediscoveryQueryRepository {
 	/**
-	 * 재발견 대상 카드의 상태 조건. 홈 재발견 대기 수와 큐 조회가 같은 조건을 쓰도록 공유한다. 카드 별칭은 {@code pc}이며 소유자와
-	 * 주기 도래 조건은 호출하는 쿼리가 결합한다. {@code idx_product_cards_rediscovery_queue}(V14)의 부분
-	 * 조건과 같아야 한다. 품절({@code SOLD_OUT})은 1차 MVP에서 제외하지 않는다.
+	 * 재발견 대상 카드의 상태 조건. 재발견 대상 판정 규칙은 이 저장소만 알며, 홈 재발견 대기 수는
+	 * {@link #countCandidates}로 결과만 받는다. 카드 별칭은 {@code pc}이며 소유자와 주기 도래 조건은 각 쿼리가
+	 * 결합한다. {@code idx_product_cards_rediscovery_queue}(V14)의 부분 조건과 같아야 한다.
+	 * 품절({@code SOLD_OUT})은 1차 MVP에서 제외하지 않는다.
 	 */
-	public static final String CANDIDATE_STATE_CONDITION = """
+	private static final String CANDIDATE_STATE_CONDITION = """
 			pc.is_deleted = FALSE
 			  AND pc.status = 'PLANNED'
 			  AND pc.link_status <> 'REMOVED'""";
@@ -35,6 +36,19 @@ public class RediscoveryQueryRepository {
 
 	public RediscoveryQueryRepository(JdbcTemplate jdbc) {
 		this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+	}
+
+	/** 홈 재발견 대기 수. {@link #findCandidates}와 같은 대상 조건으로 센다. */
+	public long countCandidates(long userId, Instant now) {
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("userId", userId).addValue("now",
+				Timestamp.from(now));
+		Long count = namedJdbc.queryForObject("""
+				SELECT COUNT(*)
+				FROM ziper.product_cards pc
+				WHERE pc.user_id = :userId
+				  AND pc.next_rediscovery_at <= :now
+				  AND\s""" + CANDIDATE_STATE_CONDITION, params, Long.class);
+		return count != null ? count : 0L;
 	}
 
 	/**
