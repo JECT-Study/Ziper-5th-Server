@@ -126,3 +126,14 @@ Windows에서 `gradlew.bat check --console=plain`의 Spotless·Checkstyle·ArchU
 - 로컬 Docker Compose(`ziper-local-app-1` + PostgreSQL 17.6, 커밋 `b97778e` 기준)에 `EMAIL_MAIL_ENABLED=true`, `EMAIL_FROM=noreply@joonamin.dev`, `MAIL_HOST=smtp.mailgun.org`, `MAIL_PORT=587`, `MAIL_USERNAME=noreply@joonamin.dev`를 적용해 기동(`Started ZiperApplication in 3.287 seconds`, `V5__create_email_verification_failures` 마이그레이션 포함)과 `/livez` `200`, `/readyz` `200`을 확인했습니다.
 - `POST /api/v1/auth/email/verifications` 호출로 `201 Created`(`flowId=22e1e65f-a6a6-47b5-b242-6b20a2252812`) 응답과 `noreply@joonamin.dev` 발신 메일이 Mailgun 및 Cloudflare Email Routing을 거쳐 Gmail 수신함까지 도착함을 확인했습니다. 검증 후 테스트용 `ziper-local-app-1` 컨테이너는 중지·정리했습니다.
 - GCP Secret Manager(`ziper-production` 프로젝트 `ziper-runtime-properties`)에 Mailgun SMTP 키를 포함한 버전 `3` 및 OAuth 키를 통합한 버전 `4`를 등록했습니다(비밀 값 미출력 확인). 운영 적용은 `Ziper-5th-Infra` `config/production.json`의 `secretVersions` 갱신 및 `main` 쌍 배포 이후 별도로 검증해야 하며, 운영 배포 전 대화에 노출됐던 초기 `MAIL_PASSWORD`의 회전이 필요합니다.
+
+## 2026-11-29 JEC-82 재발견 세션 완료 리포트 집계
+
+`origin/develop`의 `7cc32a2`에서 `feat/JECT-82-rediscovery-report` 브랜치를 만들었습니다. 세션 컨테이너의 Docker 29.10.0 데몬을 띄워 `PostgresTestSupport`를 바꾸지 않은 상태로 실행했습니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `RediscoveryReportIntegrationTest` 9개, `RediscoveryReportOpenApiTest` 1개 | 통과. 미인증 401, 구매 1·유지 2·삭제 2 세션의 개수와 정리한 위시 금액(39,000원 + 27,500원 = 66,500원), 삭제 없음 0원, 빈 목록 0건, 집계 후 카드 상태·재발견 주기·이벤트 미변경, 카드 ID 중복·허용하지 않은 액션·`action` 누락·`cardId` 0·`items` 누락·1,001개 초과 400, 타인 카드·없는 카드 404, 응답 스키마 5개 필드 |
+| `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 PostgreSQL 17.6 Testcontainers 기반 전체 Java 테스트 448개 중 445개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
+
+이 브랜치는 `JEC-80`(PR #96)과 별도로 `develop`에서 만들었으므로 재발견 큐 API와 함께 실행한 검사는 아닙니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.

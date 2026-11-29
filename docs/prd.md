@@ -118,7 +118,7 @@
   - `[삭제]`: 모든 보드에서 일괄 삭제(30일 휴지통 이동)
   - `[일단 유지]`: 30일(1차) → 90일(2차+) 재발견 주기 연장
   - **3초 `[되돌리기]`**: 기본 전략은 **클라이언트 3초 지연 전송**(연속 스와이프·화면 이탈·완료 리포트 진입 시 대기 중인 요청 즉시 flush 전제). 서버 `UNDO` API(`REDISCOVERY_UNDO`)는 우선순위가 낮은 예비 확장으로 분리
-- **세션 완료 리포트**: Stateless 집계 API — 클라이언트가 세션 동안 처리한 `(cardId, action)` 목록을 전달하면 액션별(유지·구매완료·삭제·합계) 상품 개수와 금액 합계(해당 액션 0건 시 0원) 계산 반환
+- **세션 완료 리포트**: Stateless 집계 API — 클라이언트가 세션 동안 처리한 `(cardId, action)` 목록을 전달하면 처리 합계·유지·구매완료·삭제 상품 개수와 **정리한 위시 금액**(삭제한 상품의 현재 저장 가격 합계, 0건이면 0원)을 반환한다. 별도 세션 테이블은 두지 않는다
 
 ---
 
@@ -245,12 +245,12 @@
    - 조건: `pc.user_id = :userId AND pc.is_deleted = FALSE AND pc.status = 'PLANNED' AND pc.link_status NOT IN ('REMOVED', 'SOLD_OUT') AND pc.next_rediscovery_at <= now()`
    - 정렬: 사용자가 최근 자주 저장한 태그(`product_card_tags`) 가중치 우선 → `pc.next_rediscovery_at ASC, pc.id ASC`
 5. **재발견 세션 완료 리포트 집계 (`RQ-RED-E8`, Stateless)**:
-   - 입력: 세션 동안 처리된 카드 ID 및 최종 액션(`KEEP`, `PURCHASE`, `DELETE`) 목록 (`[{cardId, action}]`)
+   - 입력: 세션 동안 처리된 카드 ID 및 최종 액션(`KEEP`, `PURCHASE`, `DELETE`) 목록 (`items: [{cardId, action}]`, 최대 1,000개). 빈 목록이면 모든 값이 `0`이다
+   - 검증: `items` 누락·`cardId` 누락 또는 0 이하·허용하지 않은 `action`·중복 `cardId`는 `400`. 요청한 카드 중 하나라도 본인 소유가 아니거나 존재하지 않으면 `404`. 방금 `DELETE`로 휴지통에 이동한 카드(`is_deleted = TRUE`)와 `PURCHASE`로 구매 완료된 카드도 본인 소유이면 집계한다
+   - 조건: `pc.user_id = :userId AND pc.id IN (:cardIds)` (`is_deleted`·`status` 무관)
    - 출력 (해당 액션 0건 시 `0`으로 반환):
-     - `keepCount`, `keepTotalPrice` (`COALESCE(SUM(price), 0)`)
-     - `purchaseCount`, `purchaseTotalPrice` (`COALESCE(SUM(price), 0)`)
-     - `deleteCount`, `deleteTotalPrice` (`COALESCE(SUM(price), 0)`)
-     - `totalProcessedCount`, `totalProcessedPrice`
+     - `totalProcessedCount`, `keepCount`, `purchaseCount`, `deleteCount`
+     - `deleteTotalPrice`: `DELETE` 카드의 `COALESCE(SUM(price), 0)` (화면의 "정리한 위시 금액")
 6. **홈 요약 조회 (`B-1`)**:
    - 재발견 대기 상품 개수 (`§7.4` 조건 카운트)
    - 내 보드 미리보기 목록: 순수 최신 생성순 (`pb.created_at DESC, pb.id DESC`, `'기본 보드'` 최상단 고정 없음), 각 보드별 활성 `PLANNED` 상품 개수 + 최신 등록 상품 대표 썸네일 최대 3장(`[{ cardId, imageUrl, fallbackIcon }]`, `imageUrl`은 `imageFileUrl ?? image_url` 우선)
