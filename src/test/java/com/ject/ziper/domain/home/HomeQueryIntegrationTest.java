@@ -83,7 +83,7 @@ class HomeQueryIntegrationTest extends PostgresTestSupport {
 	}
 
 	@Test
-	void 재발견대상과제외조건상품이혼재된상태_홈요약을조회하면_유효한PLANNED기한도래상품만재발견개수로집계한다() throws Exception {
+	void 재발견대상과제외조건상품이혼재된상태_홈요약을조회하면_품절을포함한PLANNED기한도래상품만재발견개수로집계한다() throws Exception {
 		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 		Instant pastOneDay = now.minus(1, ChronoUnit.DAYS);
 		Instant pastOneMinute = now.minus(1, ChronoUnit.MINUTES);
@@ -100,8 +100,8 @@ class HomeQueryIntegrationTest extends PostgresTestSupport {
 		// Excluded: REMOVED
 		insertCard(userId, "https://www.musinsa.com/products/1003", "무신사", "제외삭제링크", 32000L, null, null, "TOP", "NONE",
 				"PLANNED", "REMOVED", pastOneDay, "CLIENT", pastOneDay, false, null, pastOneDay);
-		// Excluded: SOLD_OUT
-		insertCard(userId, "https://www.musinsa.com/products/1004", "무신사", "제외품절링크", 33000L, null, null, "TOP", "NONE",
+		// Included: SOLD_OUT (1차 MVP에서는 품절을 재발견에서 제외하지 않음)
+		insertCard(userId, "https://www.musinsa.com/products/1004", "무신사", "포함품절링크", 33000L, null, null, "TOP", "NONE",
 				"PLANNED", "SOLD_OUT", pastOneDay, "CLIENT", pastOneDay, false, null, pastOneDay);
 		// Excluded: PURCHASED
 		insertCard(userId, "https://www.musinsa.com/products/1005", "무신사", "제외구매완료", 34000L, null, null, "TOP", "NONE",
@@ -117,7 +117,7 @@ class HomeQueryIntegrationTest extends PostgresTestSupport {
 				"NONE", "PLANNED", "AVAILABLE", pastOneDay, "SERVER", pastOneDay, false, null, pastOneDay);
 
 		mvc.perform(get(HOME_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.rediscoveryCount").value(2));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.rediscoveryCount").value(3));
 	}
 
 	@Test

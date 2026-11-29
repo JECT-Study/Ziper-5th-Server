@@ -126,3 +126,17 @@ Windows에서 `gradlew.bat check --console=plain`의 Spotless·Checkstyle·ArchU
 - 로컬 Docker Compose(`ziper-local-app-1` + PostgreSQL 17.6, 커밋 `b97778e` 기준)에 `EMAIL_MAIL_ENABLED=true`, `EMAIL_FROM=noreply@joonamin.dev`, `MAIL_HOST=smtp.mailgun.org`, `MAIL_PORT=587`, `MAIL_USERNAME=noreply@joonamin.dev`를 적용해 기동(`Started ZiperApplication in 3.287 seconds`, `V5__create_email_verification_failures` 마이그레이션 포함)과 `/livez` `200`, `/readyz` `200`을 확인했습니다.
 - `POST /api/v1/auth/email/verifications` 호출로 `201 Created`(`flowId=22e1e65f-a6a6-47b5-b242-6b20a2252812`) 응답과 `noreply@joonamin.dev` 발신 메일이 Mailgun 및 Cloudflare Email Routing을 거쳐 Gmail 수신함까지 도착함을 확인했습니다. 검증 후 테스트용 `ziper-local-app-1` 컨테이너는 중지·정리했습니다.
 - GCP Secret Manager(`ziper-production` 프로젝트 `ziper-runtime-properties`)에 Mailgun SMTP 키를 포함한 버전 `3` 및 OAuth 키를 통합한 버전 `4`를 등록했습니다(비밀 값 미출력 확인). 운영 적용은 `Ziper-5th-Infra` `config/production.json`의 `secretVersions` 갱신 및 `main` 쌍 배포 이후 별도로 검증해야 하며, 운영 배포 전 대화에 노출됐던 초기 `MAIL_PASSWORD`의 회전이 필요합니다.
+
+## 2026-11-29 JEC-80 재발견 스와이프 큐 조회
+
+`origin/develop`의 `7cc32a2`에서 `feat/JECT-80-rediscovery-queue` 브랜치를 만들었습니다. 이 세션의 Linux 컨테이너에는 Docker가 없어 `PostgresTestSupport`의 PostgreSQL 17.6 Testcontainers를 띄울 수 없었습니다. 그래서 같은 역할 생성 스크립트(`db/init/001-roles.sh`)로 초기화한 로컬 **PostgreSQL 16** 클러스터를 띄우고, `PostgresTestSupport`의 접속 대상만 임시로 바꿔 실행했습니다. 이 임시 변경은 커밋하지 않고 되돌렸습니다. PostgreSQL 17.6 기준 통합 테스트 증거가 아닙니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `RediscoveryQueryIntegrationTest` 8개, `RediscoveryQueryOpenApiTest` 1개 | 통과. 미인증 401, 대상 0건, 품절 포함·`REMOVED`·구매 완료·휴지통·미도래·타인 카드 제외, 홈 `rediscoveryCount`와 큐 `totalCount` 일치, 최근 30일 보드 저장 빈도 정렬(동률 시 최근 저장 보드, 다중 보드 카드는 최상위 보드 기준, 30일 이전·휴지통 카드·삭제 보드 연결 미집계), 응답 필드(메모·태그·링크 상태·경과일·단계), 상세 조회 뒤 14일 리셋으로 큐와 홈 대기 수에서 제외, V14 부분 인덱스 조건 |
+| `HomeQueryIntegrationTest`·`HomeQueryOpenApiTest`·`HomeSignedUrlIntegrationTest`, `ProductCardDetail*` | 통과. 홈 재발견 대기 수 테스트를 품절 포함 정책(3건)으로 갱신 |
+| 전체 `./gradlew test` | 446개 중 437개 통과, 3개 건너뜀, 6개 실패. 실패 6개는 모두 테스트 안에서 자체 Docker 컨테이너를 띄우는 마이그레이션·부트스트랩·probe 테스트(`SupabaseBootstrap`, `ProductLinkMigration`, `TagMigration`, `ProductCardV12Migration`, `Persistence`, `Probe`)의 Docker 환경 없음 오류 |
+| `spotlessCheck`, `checkstyleMain`, `checkstyleTest` | 통과 |
+| `scripts/test-harness-policy.py`, `scripts/check-harness-policy.py --repo .`, `scripts/test-pr-policy.py`, `git diff --check` | 통과 |
+
+첫 테스트 실행에서 Java 텍스트 블록이 줄 끝 공백을 지워 `AND` 뒤 공유 조건이 붙어 버리는(`ANDpc`) SQL 오류를 발견했고, `\s` 이스케이프로 고친 뒤 위 결과를 얻었습니다. Gradle HTML 테스트 보고서는 기본 로캘에서 한글 파일 이름을 쓰지 못해 `LANG=C.UTF-8`로 실행했습니다. `./scripts/check.sh` 한 번에 전체를 실행하지는 않았고, PostgreSQL 17.6 Testcontainers 실행과 CI 결과는 PR에서 확인해야 합니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.

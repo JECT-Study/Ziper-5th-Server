@@ -12,6 +12,7 @@ import com.ject.ziper.domain.product.entity.FallbackIcon;
 import com.ject.ziper.domain.product.entity.ProductImageStatus;
 import com.ject.ziper.domain.product.link.entity.ProductLinkCheckSource;
 import com.ject.ziper.domain.product.link.entity.ProductLinkStatus;
+import com.ject.ziper.domain.rediscovery.repository.RediscoveryQueryRepository;
 
 @Repository
 public class HomeQueryRepository {
@@ -24,13 +25,11 @@ public class HomeQueryRepository {
 	public long countRediscoveryCandidates(long userId, Instant now) {
 		Long count = jdbc.queryForObject("""
 				SELECT COUNT(*)
-				FROM ziper.product_cards
-				WHERE user_id = ?
-				  AND is_deleted = FALSE
-				  AND status = 'PLANNED'
-				  AND link_status NOT IN ('REMOVED', 'SOLD_OUT')
-				  AND next_rediscovery_at <= ?
-				""", Long.class, userId, Timestamp.from(now));
+				FROM ziper.product_cards pc
+				WHERE pc.user_id = ?
+				  AND pc.next_rediscovery_at <= ?
+				  AND\s""" + RediscoveryQueryRepository.CANDIDATE_STATE_CONDITION, Long.class, userId,
+				Timestamp.from(now));
 		return count != null ? count : 0L;
 	}
 
