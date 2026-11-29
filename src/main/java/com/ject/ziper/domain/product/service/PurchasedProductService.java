@@ -2,13 +2,20 @@ package com.ject.ziper.domain.product.service;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ject.ziper.domain.file.service.FileImageService;
 import com.ject.ziper.domain.product.dto.PurchaseProductResponse;
 import com.ject.ziper.domain.product.dto.PurchasedProductCursor;
+import com.ject.ziper.domain.product.dto.PurchasedProductItemResponse;
+import com.ject.ziper.domain.product.dto.PurchasedProductListResponse;
 import com.ject.ziper.domain.product.dto.PurchasedProductSort;
 import com.ject.ziper.domain.product.entity.ProductCard;
 import com.ject.ziper.domain.product.entity.ProductCardStatus;
@@ -27,19 +34,25 @@ public class PurchasedProductService {
 	private final ProductCardRepository cards;
 	private final PurchasedProductRepository purchased;
 	private final AdvisoryLockRepository locks;
+	private final FileImageService images;
+	private final TransactionTemplate readTransaction;
 	private final Clock clock;
 
 	@Autowired
 	public PurchasedProductService(ProductCardRepository cards, PurchasedProductRepository purchased,
-			AdvisoryLockRepository locks) {
-		this(cards, purchased, locks, Clock.systemUTC());
+			AdvisoryLockRepository locks, FileImageService images, PlatformTransactionManager transactions) {
+		this(cards, purchased, locks, images, transactions, Clock.systemUTC());
 	}
 
 	public PurchasedProductService(ProductCardRepository cards, PurchasedProductRepository purchased,
-			AdvisoryLockRepository locks, Clock clock) {
+			AdvisoryLockRepository locks, FileImageService images, PlatformTransactionManager transactions,
+			Clock clock) {
 		this.cards = cards;
 		this.purchased = purchased;
 		this.locks = locks;
+		this.images = images;
+		this.readTransaction = new TransactionTemplate(transactions);
+		this.readTransaction.setReadOnly(true);
 		this.clock = clock;
 	}
 
@@ -59,8 +72,20 @@ public class PurchasedProductService {
 				purchased.countActiveBoards(userId, cardId));
 	}
 
-	@Transactional(readOnly = true)
-	public PurchasedPage loadPurchased(Long userId, String rawSort, String rawCursor, Integer rawSize) {
+	public PurchasedProductListResponse getPurchased(Long userId, String sort, String cursor, Integer size) {
+		PurchasedPage page = readTransaction.execute(status -> loadPurchased(userId, sort, cursor, size));
+		Map<Long, String> signed = images.findSignedUrls(
+				page.rows().stream().map(PurchasedRow::imageFileId).filter(Objects::nonNull).distinct().toList());
+		List<PurchasedProductItemResponse> items = page.rows().stream().map(row -> {
+			String signedUrl = row.imageFileId() == null ? null : signed.get(row.imageFileId());
+			String imageUrl = signedUrl != null ? signedUrl : row.imageUrl();
+			return new PurchasedProductItemResponse(row.cardId(), row.productUrl(), row.shop(), row.productTitle(),
+					row.price(), imageUrl, row.fallbackIcon(), row.tag(), row.createdAt());
+		}).toList();
+		return new PurchasedProductListResponse(page.totalCount(), items, page.nextCursor(), page.nextCursor() != null);
+	}
+
+	private PurchasedPage loadPurchased(Long userId, String rawSort, String rawCursor, Integer rawSize) {
 		PurchasedProductSort sort = resolveSort(rawSort);
 		PurchasedProductCursor cursor = PurchasedProductCursor.parse(rawCursor, sort);
 		int size = resolveSize(rawSize);

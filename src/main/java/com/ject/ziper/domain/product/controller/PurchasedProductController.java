@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ject.ziper.domain.product.dto.PurchaseProductResponse;
 import com.ject.ziper.domain.product.dto.PurchasedProductListResponse;
-import com.ject.ziper.domain.product.service.PurchasedProductFacade;
 import com.ject.ziper.domain.product.service.PurchasedProductService;
 import com.ject.ziper.global.security.JwtUserId;
 
@@ -25,11 +24,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "구매 완료", description = "상품 구매 완료 전환 및 구매 완료 목록 API")
 public class PurchasedProductController {
 	private final PurchasedProductService service;
-	private final PurchasedProductFacade facade;
 
-	public PurchasedProductController(PurchasedProductService service, PurchasedProductFacade facade) {
+	public PurchasedProductController(PurchasedProductService service) {
 		this.service = service;
-		this.facade = facade;
 	}
 
 	@PostMapping("/{cardId}/purchase")
@@ -46,6 +43,6 @@ public class PurchasedProductController {
 			@Parameter(description = "RECENT | OLDEST | PRICE_ASC | PRICE_DESC (기본 RECENT)") @RequestParam(required = false) String sort,
 			@Parameter(description = "직전 응답의 nextCursor") @RequestParam(required = false) String cursor,
 			@Parameter(description = "페이지 크기 1~100 (기본 20)") @RequestParam(required = false) Integer size) {
-		return ResponseEntity.ok(facade.getPurchased(JwtUserId.require(jwt), sort, cursor, size));
+		return ResponseEntity.ok(service.getPurchased(JwtUserId.require(jwt), sort, cursor, size));
 	}
 }
