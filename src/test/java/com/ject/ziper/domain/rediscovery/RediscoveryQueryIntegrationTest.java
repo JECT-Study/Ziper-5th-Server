@@ -1,6 +1,7 @@
 package com.ject.ziper.domain.rediscovery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -161,6 +162,44 @@ class RediscoveryQueryIntegrationTest extends PostgresTestSupport {
 		// 삭제 보드를 집계하면 cardShared가 먼저 나온다. 활성 보드만 집계하므로 빈도 2인 보드의 cardActive가 먼저다.
 		assertThat(cardIds(queue)).containsExactly(cardActive, cardShared);
 		assertThat(cardById(queue, cardShared).path("savedBoardCount").asInt()).isEqualTo(1);
+	}
+
+	@Test
+	void 보드에서제거한최근연결이많은상태_재발견큐를조회하면_제거된연결은빈도와저장보드수에넣지않는다() throws Exception {
+		Long removedBoard = insertBoard(userId, "제거 많음", now.minus(100, ChronoUnit.DAYS));
+		Long liveBoard = insertBoard(userId, "활성 연결2", now.minus(100, ChronoUnit.DAYS));
+		Long warmBoard = insertBoard(userId, "활성 연결1", now.minus(100, ChronoUnit.DAYS));
+		Long archiveBoard = insertBoard(userId, "보관", now.minus(100, ChronoUnit.DAYS));
+		// liveBoard: 최근 활성 연결 2건, warmBoard: 최근 활성 연결 1건
+		Long cardLive = dueCard(now.minus(1, ChronoUnit.DAYS));
+		link(liveBoard, cardLive, now.minus(3, ChronoUnit.DAYS));
+		link(liveBoard, futureCard(), now.minus(3, ChronoUnit.DAYS));
+		Long cardShared = dueCard(now.minus(20, ChronoUnit.DAYS));
+		link(warmBoard, cardShared, now.minus(5, ChronoUnit.DAYS));
+		// removedBoard: 최근 연결 4건을 만든 뒤 보드 상품 제거 API로 모두 제거한다.
+		// 다른 보드에 남은 상품이라 휴지통으로 가지 않고 재발견 대상이나 활성 카드로 남는다.
+		link(removedBoard, cardShared, now.minus(1, ChronoUnit.DAYS));
+		List<Long> removedCards = new ArrayList<>(List.of(cardShared));
+		for (int i = 0; i < 3; i++) {
+			Long kept = futureCard();
+			link(archiveBoard, kept, now.minus(60, ChronoUnit.DAYS));
+			link(removedBoard, kept, now.minus(1, ChronoUnit.DAYS));
+			removedCards.add(kept);
+		}
+		for (Long cardId : removedCards) {
+			mvc.perform(delete("/api/v1/boards/" + removedBoard + "/products/" + cardId)
+					.header(HttpHeaders.AUTHORIZATION, bearer())).andExpect(status().isNoContent());
+		}
+		assertThat(jdbc.queryForObject(
+				"SELECT COUNT(*) FROM ziper.product_board_card WHERE board_id = ? AND is_deleted = TRUE", Integer.class,
+				removedBoard)).isEqualTo(4);
+
+		JsonNode queue = getQueue();
+
+		// 제거된 연결을 집계하면 removedBoard(빈도 4)의 cardShared가 먼저 나오고 저장 보드 수도 2가 된다.
+		assertThat(cardIds(queue)).containsExactly(cardLive, cardShared);
+		assertThat(cardById(queue, cardShared).path("savedBoardCount").asInt()).isEqualTo(1);
+		assertThat(cardById(queue, cardLive).path("savedBoardCount").asInt()).isEqualTo(1);
 	}
 
 	@Test

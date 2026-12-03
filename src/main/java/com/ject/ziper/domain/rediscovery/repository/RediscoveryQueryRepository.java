@@ -52,8 +52,10 @@ public class RediscoveryQueryRepository {
 	}
 
 	/**
-	 * 재발견 대상 카드를 보드 저장 빈도 순으로 조회한다. 활성 보드마다 {@code since} 이후 생성된 연결 수와 최근 연결 시각으로
-	 * 순위를 매기고, 카드는 소속 활성 보드 중 가장 높은 순위를 따른다. 동일 순위 안에서는 주기 도래가 오래된 카드부터 반환한다.
+	 * 재발견 대상 카드를 보드 저장 빈도 순으로 조회한다. 활성 보드마다 {@code since} 이후 생성된 활성 연결 수와 최근 연결
+	 * 시각으로 순위를 매기고, 카드는 활성 연결로 소속된 활성 보드 중 가장 높은 순위를 따른다. 보드에서 제거된 연결(V13
+	 * {@code product_board_card.is_deleted})은 빈도와 {@code savedBoardCount}에 넣지 않는다.
+	 * 동일 순위 안에서는 주기 도래가 오래된 카드부터 반환한다.
 	 */
 	public List<RediscoveryCardRow> findCandidates(long userId, Instant now, Instant since) {
 		MapSqlParameterSource params = new MapSqlParameterSource().addValue("userId", userId)
@@ -66,6 +68,7 @@ public class RediscoveryQueryRepository {
 				    FROM ziper.product_boards pb
 				    LEFT JOIN ziper.product_board_card pbc
 				           ON pbc.board_id = pb.id
+				          AND pbc.is_deleted = FALSE
 				          AND pbc.created_at >= :since
 				    LEFT JOIN ziper.product_cards pc
 				           ON pc.id = pbc.card_id
@@ -88,6 +91,7 @@ public class RediscoveryQueryRepository {
 				           COUNT(*) AS saved_board_count
 				    FROM ziper.product_board_card pbc
 				    JOIN board_rank br ON br.board_id = pbc.board_id
+				    WHERE pbc.is_deleted = FALSE
 				    GROUP BY pbc.card_id
 				)
 				SELECT pc.id,
