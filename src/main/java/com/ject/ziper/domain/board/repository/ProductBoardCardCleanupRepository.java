@@ -27,8 +27,20 @@ public class ProductBoardCardCleanupRepository {
 				boardId);
 	}
 
-	public int deleteBoardCardLinks(Long boardId) {
-		return jdbc.update("DELETE FROM ziper.product_board_card WHERE board_id = ? AND is_deleted = FALSE", boardId);
+	public int softDeleteBoardCardLinks(Long boardId, Instant deletedAt) {
+		return jdbc.update("""
+				UPDATE ziper.product_board_card
+				SET is_deleted = TRUE, deleted_at = ?
+				WHERE board_id = ? AND is_deleted = FALSE
+				""", Timestamp.from(deletedAt), boardId);
+	}
+
+	public int softDeleteBoardCardLink(Long boardId, Long cardId, Instant deletedAt) {
+		return jdbc.update("""
+				UPDATE ziper.product_board_card
+				SET is_deleted = TRUE, deleted_at = ?
+				WHERE board_id = ? AND card_id = ? AND is_deleted = FALSE
+				""", Timestamp.from(deletedAt), boardId, cardId);
 	}
 
 	public int softDeleteOrphanCards(Long userId, List<Long> cardIds, Instant deletedAt) {
