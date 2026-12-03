@@ -2,7 +2,7 @@
 
 CI checkout은 자격 증명을 남기지 않습니다. PR 문서 검토 대상은 병합 기준점과 head의 세 점 diff로 계산하며, 기본 브랜치만 변경한 경로는 포함하지 않습니다. `No documentation impact:`의 구체적인 이유는 같은 줄에 작성합니다. `.githooks/`와 `.coderabbit.yaml`도 `@hj-k66`과 `@joonamin`의 공동 소유자 검토 대상입니다.
 
-CI는 `harness`, `quality`, `test`, `container-smoke` 작업으로 문서 정책, 스타일, 테스트와 컨테이너 동작을 검사합니다. 저장소 관리자는 실제 워크플로가 등록되고 성공한 뒤 `develop`과 `main`의 브랜치 보호에 필요한 상태 검사를 지정합니다. 이 문서는 보호 설정이 이미 적용됐다는 증거가 아닙니다.
+CI는 `harness`, `quality`, `test`, `container-smoke` 작업으로 문서 정책, 스타일, 테스트와 컨테이너 동작을 검사합니다. `main` push CI는 연속 머지 시 `tested-release` 아티팩트와 배포 게이트 검증이 중단되지 않도록 동시성 자동 취소에서 제외합니다(`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`). 저장소 관리자는 실제 워크플로가 등록되고 성공한 뒤 `develop`과 `main`의 브랜치 보호에 필요한 상태 검사를 지정합니다. 이 문서는 보호 설정이 이미 적용됐다는 증거가 아닙니다.
 
 `container-smoke`는 같은 JAR를 사용하는 release 이미지의 동작을 검증한 뒤 로컬 `source` 이미지도 빌드합니다. 실행 이미지와 컴파일용 JDK가 달라도 소스 빌드가 가능한지 함께 확인합니다.
 
