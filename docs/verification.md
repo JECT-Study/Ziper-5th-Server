@@ -168,3 +168,14 @@ Windows에서 `gradlew.bat check --console=plain`의 Spotless·Checkstyle·ArchU
 - 로컬 OpenAPI 테스트에서 다중 DELETE 요청 본문과 `204` 명세를 확인했습니다. Windows Gradle `spotlessCheck`·`checkstyleMain`·`checkstyleTest`, 문서 정책 검사, `git diff --check`가 통과했습니다. 전체 Java 테스트는 이 변경 후 재실행하지 않았습니다.
 - 단일·다중 삭제를 `DELETE /api/v1/trash/products` 한 경로로 통합하고 기존 `/{productId}` DELETE 경로를 제거했습니다. 이전 단일 경로 검증은 최종 계약의 증거가 아닙니다. 보안 설정의 `anyRequest().authenticated()`와 미인증 요청 테스트로 JWT 필수 경계를 확인했습니다.
 - 최종 단일·다중 통합 계약으로 `TrashProductCommandIntegrationTest`, `TrashProductCommandOpenApiTest`, `TrashRestoreIntegrationTest`와 Windows Gradle `spotlessCheck`·`checkstyleMain`·`checkstyleTest`가 통과했습니다. OpenAPI에서 단일 삭제 경로가 제거되고 배열 요청 본문을 사용하는 한 DELETE 경로만 남은 것을 확인했습니다.
+
+## 2026-12-05 JEC-72 마이페이지 내 정보 조회·닉네임 변경
+
+`origin/develop`의 `3c7a6b7`에서 `feat/JECT-72-nickname` 브랜치를 만들었습니다. 세션 컨테이너의 Docker 데몬으로 PostgreSQL 17.6 Testcontainers를 사용했고 `PostgresTestSupport`는 바꾸지 않았습니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `MyProfileIntegrationTest` 14개, `MyProfileOpenApiTest` 1개 | 통과. 미인증 401, 이메일 가입 회원의 `EMAIL`·`hasPassword`·약관 동의 시각·`Cache-Control: no-store`, 이메일 미제공 카카오 회원의 `email = null`·`KAKAO`·`hasPassword = false`·마케팅 미동의 시각 `null`, 닉네임 변경 저장과 내 정보·중복 확인 API 반영(이전 닉네임은 다시 사용 가능), 같은 닉네임 멱등 200, 다른 회원 닉네임 409와 기존 값 유지, 형식 오류 5종·닉네임 누락 400, 탈퇴 회원 401, 두 회원이 같은 닉네임으로 동시에 변경하면 한 명만 200·나머지 409 |
+| `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 전체 Java 테스트 484개 중 481개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
+
+소셜 가입의 자동 닉네임 생성(`NicknameGenerator`)은 `nickname:` 잠금을 잡지 않으므로, 같은 `Ziper`+5자리 닉네임을 동시에 요청하는 극히 드문 경합은 DB `UNIQUE` 제약이 막고 이 경우 500이 될 수 있습니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
