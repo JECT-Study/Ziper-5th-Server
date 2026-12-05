@@ -23,6 +23,7 @@ import com.ject.ziper.domain.user.entity.User;
 import com.ject.ziper.domain.user.entity.UserStatus;
 import com.ject.ziper.domain.user.repository.OAuthUserRepository;
 import com.ject.ziper.domain.user.repository.UserRepository;
+import com.ject.ziper.domain.user.service.RejoinRestrictionService;
 import com.ject.ziper.global.error.BusinessException;
 import com.ject.ziper.global.error.ErrorCode;
 import com.ject.ziper.global.persistence.AdvisoryLockRepository;
@@ -44,12 +45,14 @@ public class AuthService {
 	private final NicknameGenerator nicknameGenerator;
 	private final JwtTokenProvider jwtTokenProvider;
 	private final AdvisoryLockRepository locks;
+	private final RejoinRestrictionService rejoinRestrictions;
 	private final Clock clock;
 
 	public AuthService(OAuthClientComposite oauthClientComposite, OAuthUserRepository oauthUserRepository,
 			OAuthSignupTicketRepository signupTickets, UserRepository userRepository,
 			ProductBoardRepository productBoardRepository, SessionRepository sessionRepository,
-			NicknameGenerator nicknameGenerator, JwtTokenProvider jwtTokenProvider, AdvisoryLockRepository locks) {
+			NicknameGenerator nicknameGenerator, JwtTokenProvider jwtTokenProvider, AdvisoryLockRepository locks,
+			RejoinRestrictionService rejoinRestrictions) {
 		this.oauthClientComposite = oauthClientComposite;
 		this.oauthUserRepository = oauthUserRepository;
 		this.signupTickets = signupTickets;
@@ -59,6 +62,7 @@ public class AuthService {
 		this.nicknameGenerator = nicknameGenerator;
 		this.jwtTokenProvider = jwtTokenProvider;
 		this.locks = locks;
+		this.rejoinRestrictions = rejoinRestrictions;
 		this.clock = Clock.systemUTC();
 	}
 
@@ -91,6 +95,7 @@ public class AuthService {
 		}
 		String email = principal.email() == null ? null : principal.email().toLowerCase(Locale.ROOT);
 		checkAvailableEmail(email);
+		rejoinRestrictions.checkOAuth(principal.provider(), principal.providerId(), email);
 		UUID signupToken = UUID.randomUUID();
 		signupTickets.deleteExpired(now);
 		signupTickets.insert(jwtTokenProvider.hashToken(signupToken.toString()),
@@ -110,6 +115,7 @@ public class AuthService {
 			locks.lock("email:" + principal.email());
 			checkAvailableEmail(principal.email());
 		}
+		rejoinRestrictions.checkOAuth(principal.provider(), principal.providerId(), principal.email());
 		String nickname = nicknameGenerator.generateUniqueNickname();
 		OAuthUser oauthUser = oauthUserRepository.save(OAuthUser.create(principal.provider(), principal.providerId()));
 		User user = userRepository.save(

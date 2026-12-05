@@ -30,6 +30,8 @@
 
 `V14__include_sold_out_in_rediscovery_queue.sql`(`JEC-80`)은 재발견 큐 부분 인덱스 `idx_product_cards_rediscovery_queue`를 다시 만들어 조건을 `is_deleted = FALSE AND status = 'PLANNED' AND link_status <> 'REMOVED'`로 바꿉니다. 1차 MVP에서는 품절(`SOLD_OUT`) 상품을 재발견에서 제외하지 않기 때문입니다. 재발견 대상 조건은 `RediscoveryQueryRepository`만 알며, 홈 재발견 대기 수(`countCandidates`)와 재발견 큐 조회(`findCandidates`)가 이 부분 조건과 같은 내부 조건을 함께 씁니다. 조건을 바꿀 때 인덱스도 함께 바꿉니다. 인덱스 재생성만 하며 데이터는 바꾸지 않습니다. 번호 `V13`은 휴지통 작업(`JEC-83`, PR #93)이 사용하며 develop에 먼저 병합됐으므로 V13 → V14 순서로 적용됩니다.
 
+`V15__create_user_withdrawal_tables.sql`(`JEC-74`, [ADR 0025](adr/0025-user-withdrawal-hard-delete.md))은 회원 탈퇴를 즉시 영구 삭제로 처리하기 위한 두 테이블을 추가합니다. `withdrawn_identities(identifier_hash, blocked_until)`는 탈퇴한 이메일(소문자)과 `제공자:소셜 ID`의 HMAC-SHA256 해시만 24시간 재가입 제한 기간과 함께 보관하고, 만료 행은 다음 탈퇴 처리 때 정리합니다. `withdrawal_reasons(reason, reason_detail, withdrawn_at)`는 회원 ID 없이 사유 코드(`RARELY_USED`·`HARD_TO_USE`·`INCONVENIENT_SAVING`·`OTHER`)와 `OTHER`일 때만 1~100자 직접 입력을 저장하는 익명 통계입니다. 탈퇴 시 `users` 행 삭제는 기존 `ON DELETE CASCADE`로 세션·보드·상품 카드·태그·이벤트·미러링 작업·링크 보고를 함께 지우고 `files.owner_user_id`는 `NULL`로 남기며, `users.oauth_connect`가 가리키던 `oauth_users` 행은 같은 트랜잭션에서 별도로 삭제합니다. 새 테이블은 V1 기본 권한에 따라 런타임 역할이 DML만 할 수 있습니다.
+
 ## 로컬 시드 실행
 
 ```sh
