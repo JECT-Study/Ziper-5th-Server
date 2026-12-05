@@ -102,7 +102,9 @@ ORDER BY jobs DESC;
 
 Gradle 컴파일과 테스트의 toolchain은 Java 21입니다. Docker의 `build` 단계는 JDK 21을 사용하고 `runtime-base`는 JRE 25를 사용합니다. `source`와 `release`는 같은 실행 기반을 공유합니다. 컴파일용 JDK를 단독으로 올리면 Java 21 toolchain을 찾지 못하므로 빌드 JDK와 Gradle toolchain은 함께 검토합니다.
 
-CI의 `container-smoke`는 기존 JAR를 사용하는 release 이미지의 DB 중단·복구 검증 후 `source` 이미지도 빌드해 로컬 소스 빌드 경로를 확인합니다.
+운영 컨테이너는 `read_only: true`와 기본 `noexec` 옵션의 `/tmp` `tmpfs`에서 실행되므로, `Dockerfile`은 `release`·`source` 이미지 빌드 시 JAR 안의 `BOOT-INF/lib/webp-imageio-*.jar`에서 대상 Linux 아키텍처의 `libwebp-imageio.so`를 미리 추출해 `/usr/lib/libwebp-imageio.so`에 배치하고 `ENTRYPOINT`에 `--enable-native-access=ALL-UNNAMED`를 지정합니다. `/app/app.jar` 바이트는 수정하지 않으며, 런타임에 `/tmp` 실행이 차단돼도 `webp-imageio`의 `NativeLoader`가 `java.library.path`(`/usr/lib`)에서 해당 공유 라이브러리를 로드합니다.
+
+CI의 `container-smoke`는 기존 JAR를 사용하는 release 이미지를 운영과 같은 `read_only: true`·`/tmp` `tmpfs`·`cap_drop: [ALL]`·`no-new-privileges:true` 조건으로 실행해 실제 `POST /api/v1/files/images` WebP 썸네일 인코딩과 DB 중단·복구를 검증한 뒤 `source` 이미지도 빌드해 로컬 소스 빌드 경로를 확인합니다.
 
 ## Sentry
 

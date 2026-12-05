@@ -4,7 +4,7 @@ CI checkout은 자격 증명을 남기지 않습니다. PR 문서 검토 대상�
 
 CI는 `harness`, `quality`, `test`, `container-smoke` 작업으로 문서 정책, 스타일, 테스트와 컨테이너 동작을 검사합니다. `main` push CI는 연속 머지 시 `tested-release` 아티팩트와 배포 게이트 검증이 중단되지 않도록 동시성 자동 취소에서 제외합니다(`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`). 저장소 관리자는 실제 워크플로가 등록되고 성공한 뒤 `develop`과 `main`의 브랜치 보호에 필요한 상태 검사를 지정합니다. 이 문서는 보호 설정이 이미 적용됐다는 증거가 아닙니다.
 
-`container-smoke`는 같은 JAR를 사용하는 release 이미지의 동작을 검증한 뒤 로컬 `source` 이미지도 빌드합니다. 실행 이미지와 컴파일용 JDK가 달라도 소스 빌드가 가능한지 함께 확인합니다.
+`container-smoke`는 같은 JAR를 사용하는 release 이미지를 `read_only: true`·`/tmp` `tmpfs` 등 운영 보안 제약 조건으로 실행해 상태 점검·WebP 썸네일 인코딩(`POST /api/v1/files/images`)·DB 중단·복구를 검증한 뒤 로컬 `source` 이미지도 빌드합니다. 실행 이미지와 컴파일용 JDK가 달라도 소스 빌드가 가능한지 함께 확인합니다.
 
 PR은 feature·bug·chore 의도를 구분하고 변경 목적, 동작 변화와 실행한 검사를 기록합니다. 기능 PR에는 사용자 이야기의 E2E 검증을 포함합니다. 문서 동기화 체크박스를 확인하고 문서 영향이 없으면 이유를 남깁니다. 기능별 구현 설명은 PR에만 기록하며 장기 결정은 ADR과 문서 지도에 연결합니다. 스타일 설정은 NAVER 문서에서 필요한 규칙을 직접 작성한 것이며 외부 XML의 라이선스를 추정하지 않습니다. Dependabot 변경도 일반 변경과 동일하게 CI와 리뷰를 통과해야 합니다.
 
@@ -69,7 +69,7 @@ CF_ACCESS_CLIENT_ID/SECRET은 Server Repository secrets에서 읽을 수 있으�
 
 쌍 배포 caller의 packages:write와 id-token:write는 재사용 workflow를 위한 상한입니다. publish만 packages:write, home·backup은 packages:read이며 WIF가 필요한 backup만 id-token:write를 사용합니다. Source production의 HOME_ACCESS_CLIENT_ID/SECRET은 보호 origin 사전 검사에 쓰며 기존 SSH 자격과 구분합니다. 운영 비밀은 이미지·artifact에 포함하지 않습니다.
 
-현재 쌍 배포 caller의 두 pin은 `f62bf2268c4a2c969ebcede2673095e7c9b4d5da`입니다. 이 SHA는 [Infra PR #36](https://github.com/JECT-Study/Ziper-5th-Infra/pull/36)(`ziper-runtime-properties` 버전 `6` 고정, R2 저장소 설정 및 `CORS_ALLOWED_ORIGINS=https://app.ziper.cc` 반영)과 [Infra PR #37](https://github.com/JECT-Study/Ziper-5th-Infra/pull/37)([Infra ADR 0018](https://github.com/JECT-Study/Ziper-5th-Infra/blob/main/docs/adr/0018-home-first-paired-deployment-order.md) 홈·Flyway 선행 쌍 배포 순서 전환 및 확정 실패 Cloud Run revision 대체 허용)이 반영된 실제 병합 커밋입니다. 이전 pin `e289b2ee569141cef3b7a35d5178657d267b25b6`의 origin별 이미지 미러링 실행 값 이력은 [Infra PR #35](https://github.com/JECT-Study/Ziper-5th-Infra/pull/35)에 기록돼 있습니다. [해당 Infra main CI](https://github.com/JECT-Study/Ziper-5th-Infra/actions/runs/44992414779)와 Server main CI 성공 후 수동 배포를 실행합니다. 실제 배포·반복 결과는 Infra PR #1에 기록합니다.
+현재 쌍 배포 caller의 두 pin은 `14a7446a10958244abd9f5cae6d0914203b1bb58`입니다. 이 SHA는 [Infra PR #38](https://github.com/JECT-Study/Ziper-5th-Infra/pull/38)(진행 중인 `main` push CI를 최대 10분까지 대기·진단하는 `scripts/require-main-ci.py` 게이트, 실패 단계별 `DEPLOY_FAILED_STAGE` Discord 알림, `main` push CI 동시성 자동 취소 제외)이 반영된 실제 병합 커밋이며, 직전 pin `f62bf2268c4a2c969ebcede2673095e7c9b4d5da`의 [Infra PR #36](https://github.com/JECT-Study/Ziper-5th-Infra/pull/36)(`ziper-runtime-properties` 버전 `6` 고정, R2 저장소 설정 및 `CORS_ALLOWED_ORIGINS=https://app.ziper.cc`)·[Infra PR #37](https://github.com/JECT-Study/Ziper-5th-Infra/pull/37)([Infra ADR 0018](https://github.com/JECT-Study/Ziper-5th-Infra/blob/main/docs/adr/0018-home-first-paired-deployment-order.md) 홈·Flyway 선행 쌍 배포 순서 전환 및 확정 실패 Cloud Run revision 대체 허용) 변경을 포함합니다. [해당 Infra main CI](https://github.com/JECT-Study/Ziper-5th-Infra/actions/runs/47117189717)와 Server main CI 성공 후 수동 배포를 실행합니다. 실제 배포·반복 결과는 Infra PR #1에 기록합니다.
 
 예약 종료 뒤 Docker가 기존 정지 상태를 유지한 사례에 대한 재기동 정책은 Infra ADR 0009가 소유합니다. 새 컨테이너의 실제 정책과 다음 전체 BIOS 부팅은 구분해 검증합니다.
 
