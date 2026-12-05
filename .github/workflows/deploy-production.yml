@@ -12,7 +12,7 @@ concurrency:
 jobs:
   home:
     if: github.ref == 'refs/heads/main'
-    uses: JECT-Study/Ziper-5th-Infra/.github/workflows/deploy-home.yml@f62bf2268c4a2c969ebcede2673095e7c9b4d5da
+    uses: JECT-Study/Ziper-5th-Infra/.github/workflows/deploy-home.yml@14a7446a10958244abd9f5cae6d0914203b1bb58
     with:
-      infra_sha: f62bf2268c4a2c969ebcede2673095e7c9b4d5da
+      infra_sha: 14a7446a10958244abd9f5cae6d0914203b1bb58
     secrets: inherit
