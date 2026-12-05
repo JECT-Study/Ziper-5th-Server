@@ -12,6 +12,8 @@ Groovy Gradle을 사용하는 단일 모듈 프로젝트입니다. 기본 패키
 
 이메일 인증의 HTTP 계약·DB 발급 기록·요청 제한·번호 확인과 이메일 회원 가입(`EmailSignupService`)은 `domain/auth`가 맡습니다. 가입 후 토큰·세션 발급은 OAuth 로그인과 같은 `AuthService.startSession`을 사용하고 비밀번호 해시는 `global/security`의 `PasswordEncoder` 빈을 사용합니다. `global/security`의 `EmailCodeHmac`은 별도 키로 번호와 요청자 식별자를 해시하며 비밀이나 번호 원문을 로그에 남기지 않습니다.
 
+이메일 로그인(`EmailLoginService`)은 `TransactionTemplate`으로 실패 기록을 커밋한 뒤 오류를 던지고 `login-failure:` advisory lock으로 같은 이메일·IP의 동시 요청을 직렬화합니다. 요청 IP 판별은 서블릿에 의존하므로 서비스가 아닌 `global/security`의 `ClientIpResolver`가 맡고 컨트롤러가 결과 문자열만 서비스에 전달합니다.
+
 컨트롤러는 HTTP 입출력을 처리하고 서비스는 업무 규칙과 트랜잭션을 담당합니다. JWT의 `sub`에 담긴 회원 ID 형식은 `global/security`의 `JwtUserId`에서 공통으로 검증합니다. 엔티티를 API 응답으로 직접 노출하지 않습니다. 웹과 모바일 클라이언트가 같은 API를 사용할 예정입니다.
 
 ## Java 스타일

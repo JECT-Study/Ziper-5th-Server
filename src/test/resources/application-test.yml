@@ -13,6 +13,8 @@ app:
     jwt-secret-base64: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
     allowed-origins: http://localhost:3000
     apple-client-ids: com.ject.ziper,com.ject.ziper.web
+    client-ip:
+      trust-cf-connecting-ip: false
   storage:
     provider: memory
     worker-enabled: false

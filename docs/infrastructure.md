@@ -27,6 +27,8 @@ gh workflow run deploy-production.yml --repo JECT-Study/Ziper-5th-Server --ref m
 
 로컬 Compose는 이메일 인증 기능 스위치·발신 주소·별도 HMAC 키·SMTP 접속 변수를 앱으로 전달하며 기본값은 비활성입니다. 운영 환경의 SMTP 계정과 비밀 공급은 배포 전에 Infra 정책에 맞춰 별도로 설정하고 검증해야 합니다. 이미지나 저장소에 앱 비밀번호를 포함하지 않습니다.
 
+로컬 Compose는 `CLIENT_IP_*` 변수를 앱으로 전달하며 기본값은 클라이언트 IP 헤더를 신뢰하지 않는 Fail-Closed입니다. 운영에서 이메일 로그인 제한이 실제 사용자 IP를 구분하려면 Infra Worker가 `X-Real-IP` 등 위조 가능한 헤더를 제거하고 Same/Cross-Zone 구성에 맞는 헤더와 공유 비밀(`X-Ziper-Edge-Secret`)을 주입하며 Secret Manager에 해당 설정을 반영해야 합니다. 이 작업은 [JEC-97](https://linear.app/ject5-team6/issue/JEC-97)에서 추적하며 완료 전에는 운영 동작을 검증하지 않았습니다. 설정 의미는 [운영](operations.md#클라이언트-ip-판별)과 [ADR 0026](adr/0026-email-login-lockout.md)를 따릅니다.
+
 앱은 무상태이며 두 origin에서 같은 검증 이미지와 JWT 발급자·대상·키를 사용합니다. `/livez`는 DB를 제외한 생존 상태를, `/readyz`는 DB를 포함한 요청 준비 상태를 반환합니다. 공개 상태 계약과 180초 제한 준비 검사는 [운영](operations.md#상태-점검)을 따릅니다. 사용자 요청 실패를 회로 표본으로 합산하거나 결과가 불명확한 쓰기를 다른 origin에 재전송하지 않는 정책은 Infra에서 구현합니다.
 
 민감 설정은 이미지와 artifact에 포함하지 않습니다. 운영 비밀의 단일 원본은 Secret Manager의 고정 버전입니다([ADR 0013](adr/0013-secret-manager-single-source.md)). Cloud Run은 전용 runtime SA로 파일을 마운트하고, 홈은 Infra deploy job이 WIF로 읽어 전달한 같은 버전의 파일을 마운트합니다. 두 origin 모두 `SPRING_CONFIG_IMPORT`로 properties 파일을 읽으며 홈만 마이그레이션 계정 파일을 추가로 읽습니다. 사용자 정의 Secret Manager `ConfigDataLoader`는 구현하지 않았습니다. CI는 WIF를 사용하며 Worker의 전용 Cloud Run invoker 키와 구분합니다. 운영 DB와 스키마의 책임은 [DB 문서](database.md)를 따릅니다. 공통 DB 장애는 origin 전환으로 해결되지 않습니다.

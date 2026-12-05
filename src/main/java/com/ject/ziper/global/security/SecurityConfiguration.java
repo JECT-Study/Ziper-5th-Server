@@ -43,7 +43,7 @@ import com.ject.ziper.global.config.OpenApiConfiguration;
 import com.ject.ziper.global.error.ProblemFactory;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({SecurityProperties.class, ClientIpProperties.class})
 public class SecurityConfiguration {
 	public static final String REFRESH_TOKEN_MODE_HEADER = "X-Refresh-Token-Mode";
 
@@ -55,6 +55,11 @@ public class SecurityConfiguration {
 			"/api/v1/auth/email/signup", "/api/v1/auth/email/login"};
 	private static final String[] PUBLIC_GET_PATHS = {"/api/v1/users/nickname/availability",
 			"/api/v1/auth/email/verifications/*"};
+
+	@Bean
+	ClientIpResolver clientIpResolver(ClientIpProperties properties) {
+		return new ClientIpResolver(properties);
+	}
 
 	@Bean
 	PasswordEncoder passwordEncoder() {
