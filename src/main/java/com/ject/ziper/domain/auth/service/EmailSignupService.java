@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,15 +21,13 @@ import com.ject.ziper.domain.user.service.NicknameService;
 import com.ject.ziper.global.error.BusinessException;
 import com.ject.ziper.global.error.ErrorCode;
 import com.ject.ziper.global.persistence.AdvisoryLockRepository;
+import com.ject.ziper.global.security.PasswordPolicy;
 
 @Service
 @ConditionalOnProperty(prefix = "app.mail", name = "enabled", havingValue = "true")
 public class EmailSignupService {
 	// 인증을 마친 뒤 이 시간 안에 가입해야 한다. 지나면 인증부터 다시 시작한다.
 	private static final Duration SIGNUP_WINDOW = Duration.ofMinutes(30);
-	// 영문·숫자·특수문자를 각각 1자 이상 포함한 공백 없는 ASCII 출력 문자 8~64자. BCrypt 72바이트 입력 한도 안에 둔다.
-	private static final Pattern PASSWORD = Pattern
-			.compile("(?=.*[A-Za-z])(?=.*[0-9])(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}");
 
 	private final EmailVerificationRepository verifications;
 	private final UserRepository users;
@@ -55,9 +52,7 @@ public class EmailSignupService {
 	@Transactional
 	public TokenResponse signup(UUID flowId, String password, String nickname, boolean marketingAgreed,
 			String userAgent) {
-		if (!PASSWORD.matcher(password).matches()) {
-			throw new BusinessException(ErrorCode.INVALID_PASSWORD);
-		}
+		PasswordPolicy.validate(password);
 		locks.lock("flow:" + flowId);
 		AuthCode latest = verifications.latestByFlow(flowId);
 		Instant now = Instant.now();

@@ -16,7 +16,10 @@ public record MyProfileResponse(
 
 	/** 마이페이지에 표시하는 가입 유형. */
 	public enum AuthProvider {
-		EMAIL, KAKAO, NAVER, APPLE
+		EMAIL,
+		KAKAO,
+		NAVER,
+		APPLE
 	}
 
 	@Schema(description = "약관 동의 상태")

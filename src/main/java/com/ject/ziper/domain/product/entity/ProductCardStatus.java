@@ -4,7 +4,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum ProductCardStatus {
-	PLANNED, PURCHASED;
+	PLANNED,
+	PURCHASED;
 
 	public static Optional<ProductCardStatus> fromValue(String value) {
 		if (value == null || value.isBlank()) {

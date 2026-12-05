@@ -7,7 +7,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "보드 상세 상품 목록 정렬 기준 (RECENT | OLDEST | PRICE_ASC | PRICE_DESC)")
 public enum BoardProductSort {
-	RECENT, OLDEST, PRICE_ASC, PRICE_DESC;
+	RECENT,
+	OLDEST,
+	PRICE_ASC,
+	PRICE_DESC;
 
 	public static Optional<BoardProductSort> fromValue(String value) {
 		if (value == null || value.isBlank()) {

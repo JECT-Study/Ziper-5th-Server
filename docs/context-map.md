@@ -53,3 +53,4 @@
   - [0021 상품 이미지 저장소로 Cloudflare R2 Standard 채택](adr/0021-r2-product-image-storage.md) — 0017의 운영 저장소 선택을 대체하고 버킷 이름과 비용 보호 기준을 기록
 - [0019 클라이언트 격리 WebView 상품 추출, URL 정규화 및 링크 상태 경계](adr/0019-client-side-product-extraction-and-url-policy.md)
 - [0020 홈서버에서 상품 이미지 미러링 실행](adr/0020-home-image-mirror-worker.md) — 0017에서 미정이었던 실행 주체 확정
+- [0025 회원 단위 현재 비밀번호 오입력 잠금](adr/0025-password-failure-lockout.md) — 비밀번호 변경의 5회 실패 30분 잠금, 0012와 같은 규칙
