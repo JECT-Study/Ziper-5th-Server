@@ -187,6 +187,17 @@ Windows에서 `gradlew.bat check --console=plain`의 Spotless·Checkstyle·ArchU
 
 같은 날 이 세션 컨테이너에 이미 들어 있던 Docker 29.10.0 데몬(`dockerd`, overlayfs·cgroup v1)을 직접 띄워 `postgres:17.6` 이미지를 받을 수 있음을 확인했습니다. 그 뒤 `PostgresTestSupport`를 바꾸지 않은 상태로 `./scripts/check.sh`를 실행해 종료 코드 0을 얻었습니다. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 PostgreSQL 17.6 Testcontainers 기반 전체 Java 테스트 447개 중 444개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개입니다. 위의 PostgreSQL 16 대체 실행과 Docker 의존 테스트 6개 실패 기록은 이 실행으로 대체 확인됐습니다. 실제 앱 기동과 클라이언트 E2E는 여전히 수행하지 않았습니다.
 
+## 2026-11-29 JEC-82 재발견 세션 완료 리포트 집계
+
+`origin/develop`의 `7cc32a2`에서 `feat/JECT-82-rediscovery-report` 브랜치를 만들었습니다. 세션 컨테이너의 Docker 29.10.0 데몬을 띄워 `PostgresTestSupport`를 바꾸지 않은 상태로 실행했습니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `RediscoveryReportIntegrationTest` 9개, `RediscoveryReportOpenApiTest` 1개 | 통과. 미인증 401, 구매 1·유지 2·삭제 2 세션의 개수와 정리한 위시 금액(39,000원 + 27,500원 = 66,500원), 삭제 없음 0원, 빈 목록 0건, 집계 후 카드 상태·재발견 주기·이벤트 미변경, 카드 ID 중복·허용하지 않은 액션·`action` 누락·`cardId` 0·`items` 누락·1,001개 초과 400, 타인 카드·없는 카드 404, 응답 스키마 5개 필드 |
+| `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 PostgreSQL 17.6 Testcontainers 기반 전체 Java 테스트 448개 중 445개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
+
+이 브랜치는 `JEC-80`(PR #96)과 별도로 `develop`에서 만들었으므로 재발견 큐 API와 함께 실행한 검사는 아닙니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
 ## 2026-12-03 JEC-80 재발견 빈도 집계의 보드 연결 소프트 삭제 반영
 
 PR #93(`JECT-83`)이 `product_board_card.is_deleted`(V13)를 추가한 뒤 `origin/develop`(`823dea6`)을 `feat/JECT-80-rediscovery-queue`에 병합하고, 재발견 큐의 보드 저장 빈도 집계와 `savedBoardCount`에 `pbc.is_deleted = FALSE`를 추가했습니다.
@@ -197,3 +208,7 @@ PR #93(`JECT-83`)이 `product_board_card.is_deleted`(V13)를 추가한 뒤 `orig
 | `./scripts/check.sh --rerun-tasks` | 이 세션 컨테이너의 Docker로 PostgreSQL 17.6 Testcontainers를 실행해 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit, 전체 Java 테스트 468개 중 464개 통과, 4개 건너뜀(외부 전송 opt-in), 실패 0개 |
 
 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
+## 2026-12-05 JEC-82 재발견 큐(PR #96) 병합 후 재검증
+
+`feat/JECT-82-rediscovery-report`에 PR #96(`JEC-80`)이 병합된 `origin/develop`을 합친 뒤 `./scripts/check.sh --rerun-tasks`를 실행했습니다. 종료 코드 0, 전체 Java 테스트 489개 중 486개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개입니다. 재발견 큐와 완료 리포트 테스트를 함께 실행한 결과입니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
