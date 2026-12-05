@@ -43,6 +43,9 @@
   - 이메일 기준 오입력 최대 5회 제한 → 5회 실패 시 30분간 인증·발급 잠금 (30분 경과 시 초기화)
 - **마이페이지 및 계정 관리**:
   - 내 정보 조회(닉네임, 이메일, 가입 유형 등) 및 **닉네임(프로필) 수정** (한글·영문·숫자 2~10자, 특수문자/공백 불가, 중복 불가)
+    - `GET /api/v1/users/me`: `userId`, `nickname`, `email`(이메일 미제공 소셜 계정은 `null`), `authProvider`(`EMAIL` | `KAKAO` | `NAVER` | `APPLE`), `hasPassword`(비밀번호 변경 메뉴 노출 판단), 약관 동의 상태(`agreements`: 서비스 이용약관·개인정보 처리방침·마케팅 동의 여부와 시각, 마케팅 미동의 시 시각 `null`)를 반환하며 `Cache-Control: no-store`로 응답한다
+    - `PATCH /api/v1/users/me/nickname`: 중복 확인 API(`GET /api/v1/users/nickname/availability`)와 같은 형식 규칙으로 검증하고 `{ nickname }`을 반환한다. 현재 본인 닉네임과 같으면 변경 없이 성공한다. 형식 오류 `400 INVALID_NICKNAME`, 다른 회원과 중복 `409 DUPLICATE_NICKNAME`
+    - 닉네임 변경은 이메일 가입과 같은 `nickname:{소문자 닉네임}` advisory lock으로 직렬화한 뒤 중복을 확인한다. 탈퇴·미존재 회원 토큰은 인증 단계에서 `401`로 거부한다
   - **비밀번호 변경**: 이메일 가입 계정 대상 (현재 비밀번호 검증 + 영문/숫자/특수문자 8자 이상 새 비밀번호 설정, 소셜 전용 계정은 거부)
   - **회원 탈퇴** (`DELETE /api/v1/users/me`, [ADR 0025](adr/0025-user-withdrawal-hard-delete.md)): 탈퇴 사유 1개(`RARELY_USED` | `HARD_TO_USE` | `INCONVENIENT_SAVING` | `OTHER`, `OTHER`는 공백 제거 후 1~100자 직접 입력 필수)를 받아 30일 유예 없이 회원 행과 모든 종속 데이터(보드·상품 카드·메모/태그·휴지통·세션 등)를 **즉시 영구 삭제**한다. 소셜 연동 행(`oauth_users`)도 삭제하며, 삭제 즉시 기존 Access·Refresh Token은 `401`로 거부된다. 성공 시 `204`
     - 탈퇴 사유는 회원을 식별할 수 없는 익명 통계(`withdrawal_reasons`: 사유 코드·기타 입력·탈퇴 시각)로만 남긴다

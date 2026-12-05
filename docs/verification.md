@@ -213,6 +213,17 @@ PR #93(`JECT-83`)이 `product_board_card.is_deleted`(V13)를 추가한 뒤 `orig
 
 `feat/JECT-82-rediscovery-report`에 PR #96(`JEC-80`)이 병합된 `origin/develop`을 합친 뒤 `./scripts/check.sh --rerun-tasks`를 실행했습니다. 종료 코드 0, 전체 Java 테스트 489개 중 486개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개입니다. 재발견 큐와 완료 리포트 테스트를 함께 실행한 결과입니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
 
+## 2026-12-05 JEC-72 마이페이지 내 정보 조회·닉네임 변경
+
+`origin/develop`의 `3c7a6b7`에서 `feat/JECT-72-nickname` 브랜치를 만들었습니다. 세션 컨테이너의 Docker 데몬으로 PostgreSQL 17.6 Testcontainers를 사용했고 `PostgresTestSupport`는 바꾸지 않았습니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `MyProfileIntegrationTest` 14개, `MyProfileOpenApiTest` 1개 | 통과. 미인증 401, 이메일 가입 회원의 `EMAIL`·`hasPassword`·약관 동의 시각·`Cache-Control: no-store`, 이메일 미제공 카카오 회원의 `email = null`·`KAKAO`·`hasPassword = false`·마케팅 미동의 시각 `null`, 닉네임 변경 저장과 내 정보·중복 확인 API 반영(이전 닉네임은 다시 사용 가능), 같은 닉네임 멱등 200, 다른 회원 닉네임 409와 기존 값 유지, 형식 오류 5종·닉네임 누락 400, 탈퇴 회원 401, 두 회원이 같은 닉네임으로 동시에 변경하면 한 명만 200·나머지 409 |
+| `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 전체 Java 테스트 484개 중 481개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
+
+소셜 가입의 자동 닉네임 생성(`NicknameGenerator`)은 `nickname:` 잠금을 잡지 않으므로, 같은 `Ziper`+5자리 닉네임을 동시에 요청하는 극히 드문 경합은 DB `UNIQUE` 제약이 막고 이 경우 500이 될 수 있습니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
 ## 2026-12-05 JEC-74 회원 탈퇴 즉시 영구 삭제와 24시간 재가입 제한
 
 `origin/develop`의 `d459902`에서 `feat/JEC-74-user-withdrawal` 브랜치를 만들었습니다. 세션 컨테이너의 Docker 데몬으로 PostgreSQL 17.6 Testcontainers를 사용했고 `PostgresTestSupport`는 바꾸지 않았습니다.
@@ -224,3 +235,5 @@ PR #93(`JECT-83`)이 `product_board_card.is_deleted`(V13)를 추가한 뒤 `orig
 | `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 전체 Java 테스트 499개 중 496개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
 
 소셜 플랫폼 연동 해제(unlink), R2 객체 즉시 삭제, 웹 Refresh 쿠키 만료는 구현하지 않았습니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
+같은 날 PR #104(`JECT-72` 마이페이지)가 병합된 `origin/develop`(`643bef1`)을 이 브랜치에 병합하고 `docs/verification.md`의 두 섹션 충돌만 해소한 뒤 `./scripts/check.sh`를 다시 실행해 종료 코드 0을 얻었습니다. 전체 Java 테스트 514개 중 511개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개입니다.
