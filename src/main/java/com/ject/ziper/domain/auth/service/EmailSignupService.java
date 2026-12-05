@@ -19,6 +19,7 @@ import com.ject.ziper.domain.board.repository.ProductBoardRepository;
 import com.ject.ziper.domain.user.entity.User;
 import com.ject.ziper.domain.user.repository.UserRepository;
 import com.ject.ziper.domain.user.service.NicknameService;
+import com.ject.ziper.domain.user.service.RejoinRestrictionService;
 import com.ject.ziper.global.error.BusinessException;
 import com.ject.ziper.global.error.ErrorCode;
 import com.ject.ziper.global.persistence.AdvisoryLockRepository;
@@ -39,10 +40,12 @@ public class EmailSignupService {
 	private final AuthService authService;
 	private final PasswordEncoder passwordEncoder;
 	private final AdvisoryLockRepository locks;
+	private final RejoinRestrictionService rejoinRestrictions;
 
 	public EmailSignupService(EmailVerificationRepository verifications, UserRepository users,
 			ProductBoardRepository boards, NicknameService nicknames, AuthService authService,
-			PasswordEncoder passwordEncoder, AdvisoryLockRepository locks) {
+			PasswordEncoder passwordEncoder, AdvisoryLockRepository locks,
+			RejoinRestrictionService rejoinRestrictions) {
 		this.verifications = verifications;
 		this.users = users;
 		this.boards = boards;
@@ -50,6 +53,7 @@ public class EmailSignupService {
 		this.authService = authService;
 		this.passwordEncoder = passwordEncoder;
 		this.locks = locks;
+		this.rejoinRestrictions = rejoinRestrictions;
 	}
 
 	@Transactional
@@ -70,6 +74,7 @@ public class EmailSignupService {
 		if (users.existsByEmailIgnoreCase(latest.email())) {
 			throw new BusinessException(ErrorCode.EMAIL_ALREADY_REGISTERED);
 		}
+		rejoinRestrictions.checkEmail(latest.email());
 		nicknames.checkAvailable(nickname);
 		User user = users.save(
 				User.createEmailUser(latest.email(), passwordEncoder.encode(password), nickname, marketingAgreed, now));
