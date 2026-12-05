@@ -92,7 +92,7 @@
   - 기존 `is_link_valid` boolean을 정규화 URL 단위 공유 상태(`product_links`)·클라이언트 관측 보고(`product_link_reports`)와 카드 단위 `link_status`(`AVAILABLE` | `SOLD_OUT` | `REMOVED` | `UNKNOWN`)·`link_checked_at`·`link_check_source`(`SERVER` | `CLIENT`)로 확장·대체
   - `403`·캡차·타임아웃 등 확인 불가 응답은 상태를 변경하지 않고 `UNKNOWN`(또는 기존 상태)을 유지하며, 확인 시점과 출처를 카드 응답(`link: { status, checkedAt, source }`)에 함께 제공
   - 클라이언트 관측 보고는 보고자 본인 카드에 즉시 반영하고, 서로 다른 사용자 2명 이상이 24시간 이내 동일 상태를 보고하거나 서버 배치(`JEC-9`)가 직접 확인한 경우에만 공유 상태(`product_links`) 갱신 및 전파
-  - `REMOVED`·`SOLD_OUT` 상태 상품은 품절·접근 불가 상태로 표시하고 재발견 대상에서 제외 (`link_status NOT IN ('REMOVED', 'SOLD_OUT')` 대상만 노출)
+  - `REMOVED`·`SOLD_OUT` 상태 상품은 접근 불가·품절 상태로 표시한다. 재발견 대상에서는 원본 삭제·접근 불가(`REMOVED`)만 제외하고, 품절(`SOLD_OUT`)은 1차 MVP에서 제외하지 않는다 (`link_status <> 'REMOVED'` 대상만 노출)
 - **구매 완료 처리**:
   - 상세·목록·재발견에서 `[구매 완료]` 선택 시 연결된 모든 일반 보드 관계를 소프트 삭제하고 재발견 대상에서 제외
   - 별도 보드 행 생성 없이 전용 **'구매 완료 목록'**에서 상품당 1회만 노출
@@ -113,17 +113,20 @@
   - 과거 연결 여부와 관계없이 현재 활성 보드를 선택할 수 있다. 휴지통 상품 목록은 이전 보드 선택 힌트를 반환하지 않는다.
 
 ### 2.5 방치 상품 재발견(Rediscovery) 스와이프
-- **노출 대상**: 구매 예정 상태이면서 링크 상태가 정상/미확인(`link_status NOT IN ('REMOVED', 'SOLD_OUT')`)이고, 대기 주기(최초 14일 / 연장 30일·90일)가 경과한 상품 (동일 URL은 세션당 1회만 노출)
+- **노출 대상**: 구매 예정 상태이면서 원본 링크가 삭제·접근 불가가 아니고(`link_status <> 'REMOVED'`, 품절 `SOLD_OUT` 포함), 대기 주기(최초 14일 / 연장 30일·90일)가 경과한 상품 (동일 URL은 세션당 1회만 노출). 홈 재발견 대기 수와 같은 조건을 사용한다
 - **주기 연장 및 리셋**:
-  - 최초 저장 후 **14일** 경과 시 진입
+  - 주기 기준 시각은 저장일이 아니라 **최종 상세 조회·원본 이동 시점**이다. 저장 직후에는 저장 시점이 기준이다
+  - 최초 저장 또는 마지막 상세 조회·원본 이동 후 **14일** 경과 시 진입
   - 스와이프에서 `[유지]` 선택 시: **1차 30일 → 2차 이후 90일 단위**로 대기 기간 연장
   - 일반 보드에서 **상품 상세 조회 또는 `[원본 이동]` 클릭 시**: 연장 단계와 무관하게 **즉시 최초 14일 주기로 리셋**
+  - `[삭제]`·`[구매했어요]`를 선택하기 전까지 14일 → 30일 → 90일 → 90일 … 주기로 계속 노출
+- **노출 우선순위**: 대기 상품 중 **최근 30일 이내 상품 저장 빈도가 가장 높은 보드**에 속한 상품을 우선 배치하고, 저장 빈도가 같으면 가장 최근에 상품이 저장된 보드 순으로 배치한다. 상품 종류(카테고리)와 해시태그는 우선순위에 사용하지 않는다
 - **스와이프 액션 및 3초 되돌리기**:
   - `[구매했어요]`: 모든 보드에서 일괄 구매 완료 처리
   - `[삭제]`: 모든 보드에서 일괄 삭제(30일 휴지통 이동)
   - `[일단 유지]`: 30일(1차) → 90일(2차+) 재발견 주기 연장
   - **3초 `[되돌리기]`**: 기본 전략은 **클라이언트 3초 지연 전송**(연속 스와이프·화면 이탈·완료 리포트 진입 시 대기 중인 요청 즉시 flush 전제). 서버 `UNDO` API(`REDISCOVERY_UNDO`)는 우선순위가 낮은 예비 확장으로 분리
-- **세션 완료 리포트**: Stateless 집계 API — 클라이언트가 세션 동안 처리한 `(cardId, action)` 목록을 전달하면 액션별(유지·구매완료·삭제·합계) 상품 개수와 금액 합계(해당 액션 0건 시 0원) 계산 반환
+- **세션 완료 리포트**: Stateless 집계 API — 클라이언트가 세션 동안 처리한 `(cardId, action)` 목록을 전달하면 처리 합계·유지·구매완료·삭제 상품 개수와 **정리한 위시 금액**(삭제한 상품의 현재 저장 가격 합계, 0건이면 0원)을 반환한다. 별도 세션 테이블은 두지 않는다
 
 ---
 
@@ -160,7 +163,7 @@
 | 홈/보드 | `RQ-BOR-D1`~`D4` | D1~D4 | F/B | 홈 요약(재발견 수·보드 3장 썸네일·최근 저장), 보드 목록(순수 최신 생성순 `created_at DESC`·10자 제한·중복 금지), 카드 4:3 비율 및 20자 말줄임 |
 | 보드상세 | `RQ-BOR-D5`~`D7` | D5~D7 | F/B | 정렬 4종·태그 필터, 상세/원본 이동 시 14일 주기 리셋, 수동 구매완료 일괄 동기화, 보드 삭제 시 고아 상품만 휴지통 이동 |
 | 상품상세 | `RQ-DTL-51`~`56` | 5-1~5-4, MOD, DEL | F/B | 전체 상품명·쇼핑몰명(`shop`)·링크 상태·메모·태그·소속 보드 조회 및 수정, 구매 완료 이동, 상세 삭제 시 모든 보드에서 휴지통 이동 |
-| 재발견 | `RQ-RED-E1`~`E8` | E-1~E-7, END | F/B | 14/30/90일 경과 상품 URL당 1회 노출(`REMOVED`·`SOLD_OUT` 제외), 유지·구매완료·삭제 동기화, 클라 3초 지연 되돌리기, Stateless 완료 금액 리포트 |
+| 재발견 | `RQ-RED-E1`~`E8` | E-1~E-7, END | F/B | 14/30/90일 경과 상품 URL당 1회 노출(`REMOVED` 제외, `SOLD_OUT` 포함, 최근 30일 보드 저장 빈도 우선), 유지·구매완료·삭제 동기화, 클라 3초 지연 되돌리기, Stateless 완료 금액 리포트 |
 | 휴지통 | `RQ-TRH-F1`~`F2` | F1, F2 | F/B | 휴지통 30일 D-Day 표시 및 만료 시 자동 영구 삭제, 현재 보유한 활성 보드 1개 이상 선택 복구 |
 
 ---
@@ -249,15 +252,16 @@
    - 응답: `items` 배열에 `cardId`, `shop`, `productTitle`, `price`, `imageUrl`, `daysRemaining`만 반환. `imageUrl`은 저장소 썸네일 서명 URL을 우선하고, 없으면 원본 외부 이미지 URL을 사용한다. 대체 아이콘만 있는 카드의 `imageUrl`은 `null`이다.
    - 복구 보드 후보 조회: 삭제 후 30일 미만인 본인 카드에 대해 현재 보유한 활성 보드를 보드 생성 시각 최신순으로 반환한다. 복구 화면 내 새 보드 생성은 제공하지 않는다.
 4. **재발견 스와이프 큐 조회 (`RQ-RED-E2`)**:
-   - 조건: `pc.user_id = :userId AND pc.is_deleted = FALSE AND pc.status = 'PLANNED' AND pc.link_status NOT IN ('REMOVED', 'SOLD_OUT') AND pc.next_rediscovery_at <= now()`
-   - 정렬: 사용자가 최근 자주 저장한 태그(`product_card_tags`) 가중치 우선 → `pc.next_rediscovery_at ASC, pc.id ASC`
+   - 조건: `pc.user_id = :userId AND pc.is_deleted = FALSE AND pc.status = 'PLANNED' AND pc.link_status <> 'REMOVED' AND pc.next_rediscovery_at <= now()` (홈 재발견 대기 수와 동일)
+   - 보드 순위: 사용자의 활성 보드(`pb.is_deleted = FALSE`)별로 최근 30일(`pbc.created_at >= now() - INTERVAL '30 days'`) 연결 수 `DESC` → 최근 연결 시각 `MAX(pbc.created_at) DESC` → `pb.id DESC`. 최근 30일 연결이 없는 보드는 연결 수 0으로 본다
+   - 정렬: 카드가 속한 활성 보드 중 가장 높은 보드 순위 우선 → `pc.next_rediscovery_at ASC, pc.id ASC`. 동일 카드는 1회만 반환한다
 5. **재발견 세션 완료 리포트 집계 (`RQ-RED-E8`, Stateless)**:
-   - 입력: 세션 동안 처리된 카드 ID 및 최종 액션(`KEEP`, `PURCHASE`, `DELETE`) 목록 (`[{cardId, action}]`)
+   - 입력: 세션 동안 처리된 카드 ID 및 최종 액션(`KEEP`, `PURCHASE`, `DELETE`) 목록 (`items: [{cardId, action}]`, 최대 1,000개). 빈 목록이면 모든 값이 `0`이다
+   - 검증: `items` 누락·`cardId` 누락 또는 0 이하·허용하지 않은 `action`·중복 `cardId`는 `400`. 요청한 카드 중 하나라도 본인 소유가 아니거나 존재하지 않으면 `404`. 방금 `DELETE`로 휴지통에 이동한 카드(`is_deleted = TRUE`)와 `PURCHASE`로 구매 완료된 카드도 본인 소유이면 집계한다
+   - 조건: `pc.user_id = :userId AND pc.id IN (:cardIds)` (`is_deleted`·`status` 무관)
    - 출력 (해당 액션 0건 시 `0`으로 반환):
-     - `keepCount`, `keepTotalPrice` (`COALESCE(SUM(price), 0)`)
-     - `purchaseCount`, `purchaseTotalPrice` (`COALESCE(SUM(price), 0)`)
-     - `deleteCount`, `deleteTotalPrice` (`COALESCE(SUM(price), 0)`)
-     - `totalProcessedCount`, `totalProcessedPrice`
+     - `totalProcessedCount`, `keepCount`, `purchaseCount`, `deleteCount`
+     - `deleteTotalPrice`: `DELETE` 카드의 `COALESCE(SUM(price), 0)` (화면의 "정리한 위시 금액")
 6. **홈 요약 조회 (`B-1`)**:
    - 재발견 대기 상품 개수 (`§7.4` 조건 카운트)
    - 내 보드 미리보기 목록: 순수 최신 생성순 (`pb.created_at DESC, pb.id DESC`, `'기본 보드'` 최상단 고정 없음), 각 보드별 활성 `PLANNED` 상품 개수 + 최신 등록 상품 대표 썸네일 최대 3장(`[{ cardId, imageUrl, fallbackIcon }]`, `imageUrl`은 `imageFileUrl ?? image_url` 우선)
