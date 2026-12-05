@@ -41,6 +41,9 @@
 - **이메일 인증 규칙**:
   - 6자리 인증번호 발송 (유효시간 3분, 동일 이메일 재발송 3분 간격)
   - 이메일 기준 오입력 최대 5회 제한 → 5회 실패 시 30분간 인증·발급 잠금 (30분 경과 시 초기화)
+- **이메일 로그인 실패 제한**:
+  - 같은 이메일과 같은 IP에서 5번 연속 틀리면 30분 동안 로그인 거부(`429 LOGIN_ATTEMPTS_EXCEEDED`, `비밀번호 최대 입력 횟수를 초과했습니다. 30분 후 다시 시도해 주세요.`). 1~4번째 실패는 `401`
+  - 30분이 지나거나 5번 틀리기 전에 로그인에 성공하면 실패 횟수를 0으로 초기화. 잠긴 동안에는 비밀번호 검사를 하지 않음 ([ADR 0026](adr/0026-email-login-lockout.md))
 - **마이페이지 및 계정 관리**:
   - 내 정보 조회(닉네임, 이메일, 가입 유형 등) 및 **닉네임(프로필) 수정** (한글·영문·숫자 2~10자, 특수문자/공백 불가, 중복 불가)
     - `GET /api/v1/users/me`: `userId`, `nickname`, `email`(이메일 미제공 소셜 계정은 `null`), `authProvider`(`EMAIL` | `KAKAO` | `NAVER` | `APPLE`), `hasPassword`(비밀번호 변경 메뉴 노출 판단), 약관 동의 상태(`agreements`: 서비스 이용약관·개인정보 처리방침·마케팅 동의 여부와 시각, 마케팅 미동의 시 시각 `null`)를 반환하며 `Cache-Control: no-store`로 응답한다
@@ -155,7 +158,7 @@
 | --- | --- | --- | --- | --- |
 | 인증 | `RQ-AUTH-10`~`12` | 시작/소셜 | F/B | 소셜·이메일 시작 화면, 소셜 신규 회원은 필수 약관 동의 후 가입(`Ziper`+5자리 난수 닉네임, `'기본 보드'` 생성) |
 | 인증 | `RQ-AUTH-13`~`15` | 이메일가입 | F/B | 이메일·비밀번호(영문/숫자/특수문자 8자+) 입력, 6자리 번호(3분 유효, 5회 실패 시 30분 잠금) |
-| 인증 | `RQ-AUTH-16`~`17`, `6` | 로그인/유지 | F/B | 이메일 로그인, Refresh Token 회전 기반 자동 로그인, 기기별 세션 로그아웃 |
+| 인증 | `RQ-AUTH-16`~`17`, `6` | 로그인/유지 | F/B | 이메일 로그인(이메일+IP 5회 연속 실패 시 30분 잠금), Refresh Token 회전 기반 자동 로그인, 기기별 세션 로그아웃 |
 | 마이페이지 | `RQ-MYP-01`~`04` | 마이페이지 | F/B | 내 정보 조회, 프로필(닉네임) 수정, 비밀번호 변경(이메일 계정), 회원 탈퇴(`WITHDRAWN` 소프트 삭제) |
 | 외부공유 | `RQ-SAV-A1`~`A4` | A1~A4 | F/B | 외부 공유 URL 수신 → 앱 격리 WebView 리다이렉트 추적·자동 추출 + 서버 `url-check`, 실패·미지원 시 `MANUAL` 수기 보정 전환 |
 | 앱내등록 | `RQ-SAV-B1`~`B6` | B1~B6 | F/B | 홈/보드 내 `(+)` 진입(보드 내 진입 시 기본 체크), URL 붙여넣기·추출·수기 보정·필수값 검증 |
@@ -209,6 +212,9 @@
 8. **`ziper.product_links` & `ziper.product_link_reports`** (`JEC-90`, [ADR 0019](adr/0019-client-side-product-extraction-and-url-policy.md))
    - `ziper.product_links`: 정규화 URL(`canonical_url UNIQUE`) 단위 공유 링크 상태(`shop`, `status IN ('AVAILABLE', 'SOLD_OUT', 'REMOVED', 'UNKNOWN')` 기본 `UNKNOWN`, `checked_at` nullable, `check_source IN ('SERVER', 'CLIENT')` nullable, `updated_at`).
    - `ziper.product_link_reports`: 클라이언트 관측 기록(`link_id`, `user_id`, `status IN ('AVAILABLE', 'SOLD_OUT', 'REMOVED')`, `observed_at`, `created_at`). 동일 사용자·링크 단위 보고 빈도를 제한(`429`)하고, 서로 다른 사용자 2명 이상이 24시간 이내 동일 상태를 보고하면 `product_links` 공유 상태를 갱신해 하위 카드(더 최근의 본인 보고가 없는 카드)에 전파한다.
+
+9. **`ziper.email_login_failures`** (`V15`)
+   - 키 `(email, requester_key)`: 정규화한 이메일과 클라이언트 IP의 HMAC 해시(원본 IP 미저장). `failed_attempts BETWEEN 1 AND 5`, `locked_until`은 5회일 때만 값을 가진다. `locked_until` 이후이거나 `last_failed_at` 후 30분이 지난 행은 횟수 0으로 판정하고 로그인 성공 시 삭제한다.
 
 ---
 
