@@ -43,7 +43,8 @@ public enum ErrorCode {
 	INVALID_BOARD_SELECTION(HttpStatus.BAD_REQUEST, "상품을 저장할 보드를 1개 이상 선택해 주세요."),
 	PASSWORD_CHANGE_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 변경할 수 없습니다."),
 	CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다."),
-	SAME_AS_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "새 비밀번호는 현재 비밀번호와 다르게 입력해 주세요.");
+	SAME_AS_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "새 비밀번호는 현재 비밀번호와 다르게 입력해 주세요."),
+	PASSWORD_ATTEMPTS_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "비밀번호 최대 입력 횟수를 초과했습니다. 30분 후 다시 시도해 주세요.");
 
 	private final HttpStatus status;
 	private final String detail;

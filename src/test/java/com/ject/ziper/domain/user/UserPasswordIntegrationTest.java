@@ -102,6 +102,64 @@ class UserPasswordIntegrationTest extends PostgresTestSupport {
 		assertThat(passwordHashOf(userId)).isEqualTo(originalHash);
 	}
 
+	@Test
+	void 현재비밀번호를5회틀렸을때_변경을요청하면_30분동안429로거부하고올바른비밀번호도막는다() throws Exception {
+		long userId = insertEmailUser(EMAIL, CURRENT_PASSWORD, "이메일회원");
+		String originalHash = passwordHashOf(userId);
+		String accessToken = tokens.issueAccessToken(userId);
+
+		for (int attempt = 1; attempt < 5; attempt++) {
+			performChangePassword(accessToken, "WrongPassword1!", NEW_PASSWORD).andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_MISMATCH"));
+		}
+		performChangePassword(accessToken, "WrongPassword1!", NEW_PASSWORD).andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.code").value("PASSWORD_ATTEMPTS_EXCEEDED"))
+				.andExpect(jsonPath("$.detail").value("비밀번호 최대 입력 횟수를 초과했습니다. 30분 후 다시 시도해 주세요."));
+		assertThat(jdbc.queryForObject(
+				"SELECT locked_until > last_failed_at + INTERVAL '29 minutes' FROM ziper.password_failures WHERE user_id = ?",
+				Boolean.class, userId)).isTrue();
+
+		performChangePassword(accessToken, CURRENT_PASSWORD, NEW_PASSWORD).andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.code").value("PASSWORD_ATTEMPTS_EXCEEDED"));
+		assertThat(passwordHashOf(userId)).isEqualTo(originalHash);
+
+		jdbc.update("UPDATE ziper.password_failures SET locked_until = now() - INTERVAL '1 second' WHERE user_id = ?",
+				userId);
+		performChangePassword(accessToken, CURRENT_PASSWORD, NEW_PASSWORD).andExpect(status().isNoContent());
+		assertThat(passwordEncoder.matches(NEW_PASSWORD, passwordHashOf(userId))).isTrue();
+		assertThat(failureRows(userId)).isZero();
+	}
+
+	@Test
+	void 오입력후현재비밀번호를맞혔을때_다시틀리면_횟수를처음부터센다() throws Exception {
+		long userId = insertEmailUser(EMAIL, CURRENT_PASSWORD, "이메일회원");
+		String accessToken = tokens.issueAccessToken(userId);
+		for (int attempt = 1; attempt < 5; attempt++) {
+			performChangePassword(accessToken, "WrongPassword1!", NEW_PASSWORD).andExpect(status().isBadRequest());
+		}
+
+		performChangePassword(accessToken, CURRENT_PASSWORD, CURRENT_PASSWORD).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("SAME_AS_CURRENT_PASSWORD"));
+		assertThat(failureRows(userId)).isZero();
+
+		performChangePassword(accessToken, "WrongPassword1!", NEW_PASSWORD).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_MISMATCH"));
+		assertThat(jdbc.queryForObject("SELECT failed_attempts FROM ziper.password_failures WHERE user_id = ?",
+				Integer.class, userId)).isOne();
+	}
+
+	@Test
+	void 마지막오입력후30분이지났을때_다시틀리면_횟수를초기화해센다() throws Exception {
+		long userId = insertEmailUser(EMAIL, CURRENT_PASSWORD, "이메일회원");
+		jdbc.update("INSERT INTO ziper.password_failures (user_id, failed_attempts, last_failed_at) "
+				+ "VALUES (?, 4, now() - INTERVAL '31 minutes')", userId);
+
+		performChangePassword(tokens.issueAccessToken(userId), "WrongPassword1!", NEW_PASSWORD)
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_MISMATCH"));
+		assertThat(jdbc.queryForObject("SELECT failed_attempts FROM ziper.password_failures WHERE user_id = ?",
+				Integer.class, userId)).isOne();
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"", "abcd123", "abcdefgh!", "12345678!", "abcd1234", "abcd 1234!", "비밀번호abc1!",
 			"a1!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
@@ -193,6 +251,11 @@ class UserPasswordIntegrationTest extends PostgresTestSupport {
 		return jdbc.queryForObject(
 				"INSERT INTO ziper.users (email, nickname, oauth_connect) VALUES (?, ?, ?) RETURNING id", Long.class,
 				email, nickname, oauthId);
+	}
+
+	private int failureRows(long userId) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM ziper.password_failures WHERE user_id = ?", Integer.class,
+				userId);
 	}
 
 	private String passwordHashOf(long userId) {
