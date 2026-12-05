@@ -86,6 +86,14 @@ public class User {
 		this.lastLoggedAt = now;
 	}
 
+	public boolean hasPassword() {
+		return passwordHash != null && !passwordHash.isBlank();
+	}
+
+	public void changePassword(String encodedPassword) {
+		this.passwordHash = encodedPassword;
+	}
+
 	public Long getId() {
 		return id;
 	}

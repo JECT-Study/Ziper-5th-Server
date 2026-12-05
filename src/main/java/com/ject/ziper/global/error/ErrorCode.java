@@ -40,7 +40,10 @@ public enum ErrorCode {
 	INVALID_PRODUCT_IMAGE_URL(HttpStatus.BAD_REQUEST, "허용되지 않거나 올바르지 않은 상품 이미지 URL입니다."),
 	INVALID_FALLBACK_ICON(HttpStatus.BAD_REQUEST, "지원하지 않는 대체 아이콘입니다."),
 	INVALID_METADATA_SOURCE(HttpStatus.BAD_REQUEST, "올바르지 않은 메타데이터 출처입니다."),
-	INVALID_BOARD_SELECTION(HttpStatus.BAD_REQUEST, "상품을 저장할 보드를 1개 이상 선택해 주세요.");
+	INVALID_BOARD_SELECTION(HttpStatus.BAD_REQUEST, "상품을 저장할 보드를 1개 이상 선택해 주세요."),
+	PASSWORD_CHANGE_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 변경할 수 없습니다."),
+	CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다."),
+	SAME_AS_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "새 비밀번호는 현재 비밀번호와 다르게 입력해 주세요.");
 
 	private final HttpStatus status;
 	private final String detail;

@@ -10,7 +10,7 @@ Groovy Gradle을 사용하는 단일 모듈 프로젝트입니다. 기본 패키
 
 구매 완료 전환은 사용자별 `board:` → `product-card:` 잠금과 카드 행 잠금 아래 활성 보드 연결 수를 먼저 계산한 뒤 모든 연결을 소프트 삭제하고 상태를 `PURCHASED`로 바꿉니다. 구매 완료 목록의 개별·다중 삭제는 선택한 카드가 모두 본인 소유의 활성 `PURCHASED` 상태인지 검증한 뒤 같은 트랜잭션에서 카드 자체를 소프트 삭제합니다. 일반 보드의 고아 처리는 활성 보드의 활성 연결이 없는 구매 예정 카드에 적용하고 구매 완료 카드는 목록 삭제 시에만 휴지통으로 이동합니다. 구매 완료 목록은 `product_cards`를 기준으로 읽기 전용 트랜잭션에서 페이지를 읽고, `PurchasedProductService`에서 트랜잭션 종료 후 외부 이미지 URL을 서명합니다.
 
-이메일 인증의 HTTP 계약·DB 발급 기록·요청 제한·번호 확인과 이메일 회원 가입(`EmailSignupService`)은 `domain/auth`가 맡습니다. 가입 후 토큰·세션 발급은 OAuth 로그인과 같은 `AuthService.startSession`을 사용하고 비밀번호 해시는 `global/security`의 `PasswordEncoder` 빈을 사용합니다. `global/security`의 `EmailCodeHmac`은 별도 키로 번호와 요청자 식별자를 해시하며 비밀이나 번호 원문을 로그에 남기지 않습니다.
+이메일 인증의 HTTP 계약·DB 발급 기록·요청 제한·번호 확인과 이메일 회원 가입(`EmailSignupService`)은 `domain/auth`가 맡습니다. 가입 후 토큰·세션 발급은 OAuth 로그인과 같은 `AuthService.startSession`을 사용하고 비밀번호 해시는 `global/security`의 `PasswordEncoder` 빈을, 비밀번호 복잡도와 BCrypt 입력 길이 규칙은 `global/security`의 `PasswordPolicy`를 공통으로 사용합니다. `global/security`의 `EmailCodeHmac`은 별도 키로 번호와 요청자 식별자를 해시하며 비밀이나 번호 원문을 로그에 남기지 않습니다.
 
 컨트롤러는 HTTP 입출력을 처리하고 서비스는 업무 규칙과 트랜잭션을 담당합니다. JWT의 `sub`에 담긴 회원 ID 형식은 `global/security`의 `JwtUserId`에서 공통으로 검증합니다. 엔티티를 API 응답으로 직접 노출하지 않습니다. 웹과 모바일 클라이언트가 같은 API를 사용할 예정입니다.
 
