@@ -4,7 +4,10 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum ProductImageStatus {
-	NONE, PENDING, READY, FAILED;
+	NONE,
+	PENDING,
+	READY,
+	FAILED;
 
 	public static Optional<ProductImageStatus> fromValue(String value) {
 		if (value == null || value.isBlank()) {

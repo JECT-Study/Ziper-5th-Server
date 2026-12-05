@@ -4,7 +4,11 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum FallbackIcon {
-	TOP, PANTS, SKIRT, ACCESSORY, BEAUTY;
+	TOP,
+	PANTS,
+	SKIRT,
+	ACCESSORY,
+	BEAUTY;
 
 	public static Optional<FallbackIcon> fromValue(String value) {
 		if (value == null || value.isBlank()) {

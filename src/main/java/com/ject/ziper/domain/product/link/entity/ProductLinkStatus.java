@@ -4,7 +4,10 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum ProductLinkStatus {
-	AVAILABLE, SOLD_OUT, REMOVED, UNKNOWN;
+	AVAILABLE,
+	SOLD_OUT,
+	REMOVED,
+	UNKNOWN;
 
 	public static Optional<ProductLinkStatus> fromReportValue(String value) {
 		if (value == null || value.isBlank()) {
