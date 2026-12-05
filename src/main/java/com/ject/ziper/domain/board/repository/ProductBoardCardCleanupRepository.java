@@ -59,6 +59,7 @@ public class ProductBoardCardCleanupRepository {
 					WHERE pc.user_id = :userId
 					  AND pc.id IN (:cardIds)
 					  AND pc.is_deleted = FALSE
+					  AND pc.status = 'PLANNED'
 					  AND NOT EXISTS (
 					      SELECT 1
 					      FROM ziper.product_board_card pbc

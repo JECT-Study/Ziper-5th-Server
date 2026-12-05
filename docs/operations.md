@@ -4,6 +4,8 @@
 
 ## JWT 인증
 
+Bearer 인증에서 JWT `sub`는 양수 `Long` 회원 ID여야 합니다. `JwtUserId`가 형식과 범위를 검증하며 유효하지 않은 값은 인증 변환기에서 401로 거부합니다.
+
 일반 API의 인증은 `Authorization: Bearer <token>` 헤더를 사용하는 무상태 방식입니다. Refresh Token 쿠키는 세션 재발급과 로그아웃에만 사용합니다. HS256 키는 Base64로 인코딩한 최소 32바이트 값이며 `JWT_SECRET_BASE64`로 전달합니다. `iss=ziper-server`, `aud=ziper-api`, 비어 있지 않은 `sub`, 유효한 `exp`를 검증합니다. 발급자와 대상은 환경 변수로 변경할 수 있습니다.
 
 브라우저가 Refresh Token 쿠키를 받으려면 로그인·가입·재발급·로그아웃에 `X-Refresh-Token-Mode: cookie`와 `credentials: "include"`를 사용합니다. 서버는 쿠키 모드에서 `Origin`이 `CORS_ALLOWED_ORIGINS`에 명시된 출처와 정확히 일치할 때만 처리합니다. 일반 API는 Bearer 헤더를 사용하며 쿠키 인증용 CSRF 검사는 인증 경로의 쿠키 요청에 적용합니다. 인증 경로에 한해 CORS 자격 증명을 허용합니다.
