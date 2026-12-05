@@ -168,3 +168,32 @@ Windows에서 `gradlew.bat check --console=plain`의 Spotless·Checkstyle·ArchU
 - 로컬 OpenAPI 테스트에서 다중 DELETE 요청 본문과 `204` 명세를 확인했습니다. Windows Gradle `spotlessCheck`·`checkstyleMain`·`checkstyleTest`, 문서 정책 검사, `git diff --check`가 통과했습니다. 전체 Java 테스트는 이 변경 후 재실행하지 않았습니다.
 - 단일·다중 삭제를 `DELETE /api/v1/trash/products` 한 경로로 통합하고 기존 `/{productId}` DELETE 경로를 제거했습니다. 이전 단일 경로 검증은 최종 계약의 증거가 아닙니다. 보안 설정의 `anyRequest().authenticated()`와 미인증 요청 테스트로 JWT 필수 경계를 확인했습니다.
 - 최종 단일·다중 통합 계약으로 `TrashProductCommandIntegrationTest`, `TrashProductCommandOpenApiTest`, `TrashRestoreIntegrationTest`와 Windows Gradle `spotlessCheck`·`checkstyleMain`·`checkstyleTest`가 통과했습니다. OpenAPI에서 단일 삭제 경로가 제거되고 배열 요청 본문을 사용하는 한 DELETE 경로만 남은 것을 확인했습니다.
+
+## 2026-11-29 JEC-80 재발견 스와이프 큐 조회
+
+`origin/develop`의 `7cc32a2`에서 `feat/JECT-80-rediscovery-queue` 브랜치를 만들었습니다. 이 세션의 Linux 컨테이너에는 Docker가 없어 `PostgresTestSupport`의 PostgreSQL 17.6 Testcontainers를 띄울 수 없었습니다. 그래서 같은 역할 생성 스크립트(`db/init/001-roles.sh`)로 초기화한 로컬 **PostgreSQL 16** 클러스터를 띄우고, `PostgresTestSupport`의 접속 대상만 임시로 바꿔 실행했습니다. 이 임시 변경은 커밋하지 않고 되돌렸습니다. PostgreSQL 17.6 기준 통합 테스트 증거가 아닙니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `RediscoveryQueryIntegrationTest` 8개, `RediscoveryQueryOpenApiTest` 1개 | 통과. 미인증 401, 대상 0건, 품절 포함·`REMOVED`·구매 완료·휴지통·미도래·타인 카드 제외, 홈 `rediscoveryCount`와 큐 `totalCount` 일치, 최근 30일 보드 저장 빈도 정렬(동률 시 최근 저장 보드, 다중 보드 카드는 최상위 보드 기준, 30일 이전·휴지통 카드·삭제 보드 연결 미집계), 응답 필드(메모·태그·링크 상태·경과일·단계), 상세 조회 뒤 14일 리셋으로 큐와 홈 대기 수에서 제외, V14 부분 인덱스 조건 |
+| `HomeQueryIntegrationTest`·`HomeQueryOpenApiTest`·`HomeSignedUrlIntegrationTest`, `ProductCardDetail*` | 통과. 홈 재발견 대기 수 테스트를 품절 포함 정책(3건)으로 갱신 |
+| 전체 `./gradlew test` | 446개 중 437개 통과, 3개 건너뜀, 6개 실패. 실패 6개는 모두 테스트 안에서 자체 Docker 컨테이너를 띄우는 마이그레이션·부트스트랩·probe 테스트(`SupabaseBootstrap`, `ProductLinkMigration`, `TagMigration`, `ProductCardV12Migration`, `Persistence`, `Probe`)의 Docker 환경 없음 오류 |
+| `spotlessCheck`, `checkstyleMain`, `checkstyleTest` | 통과 |
+| `scripts/test-harness-policy.py`, `scripts/check-harness-policy.py --repo .`, `scripts/test-pr-policy.py`, `git diff --check` | 통과 |
+
+첫 테스트 실행에서 Java 텍스트 블록이 줄 끝 공백을 지워 `AND` 뒤 공유 조건이 붙어 버리는(`ANDpc`) SQL 오류를 발견했고, `\s` 이스케이프로 고친 뒤 위 결과를 얻었습니다. Gradle HTML 테스트 보고서는 기본 로캘에서 한글 파일 이름을 쓰지 못해 `LANG=C.UTF-8`로 실행했습니다. `./scripts/check.sh` 한 번에 전체를 실행하지는 않았고, PostgreSQL 17.6 Testcontainers 실행과 CI 결과는 PR에서 확인해야 합니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
+같은 날 후속으로 재발견 대상 판정 규칙을 재발견 도메인에만 두도록 바꿨습니다. 홈 서비스는 `RediscoveryQueryRepository.countCandidates`로 개수만 받고, 대상 상태 조건 상수는 재발견 저장소 내부(`private`)로 옮겼습니다. 같은 로컬 PostgreSQL 16 임시 구성으로 `RediscoveryQuery*`·`HomeQuery*`·`HomeSignedUrlIntegrationTest`와 ArchUnit 규칙 테스트 33개, `spotlessCheck`·`checkstyleMain`·`checkstyleTest`가 통과했습니다. 전체 테스트는 다시 실행하지 않았습니다.
+
+같은 날 이 세션 컨테이너에 이미 들어 있던 Docker 29.10.0 데몬(`dockerd`, overlayfs·cgroup v1)을 직접 띄워 `postgres:17.6` 이미지를 받을 수 있음을 확인했습니다. 그 뒤 `PostgresTestSupport`를 바꾸지 않은 상태로 `./scripts/check.sh`를 실행해 종료 코드 0을 얻었습니다. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 PostgreSQL 17.6 Testcontainers 기반 전체 Java 테스트 447개 중 444개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개입니다. 위의 PostgreSQL 16 대체 실행과 Docker 의존 테스트 6개 실패 기록은 이 실행으로 대체 확인됐습니다. 실제 앱 기동과 클라이언트 E2E는 여전히 수행하지 않았습니다.
+
+## 2026-12-03 JEC-80 재발견 빈도 집계의 보드 연결 소프트 삭제 반영
+
+PR #93(`JECT-83`)이 `product_board_card.is_deleted`(V13)를 추가한 뒤 `origin/develop`(`823dea6`)을 `feat/JECT-80-rediscovery-queue`에 병합하고, 재발견 큐의 보드 저장 빈도 집계와 `savedBoardCount`에 `pbc.is_deleted = FALSE`를 추가했습니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `RediscoveryQueryIntegrationTest` 신규 1개 | 보드 상품 제거 API로 최근 연결 4건을 소프트 삭제한 보드가 빈도에서 빠지고 `savedBoardCount`도 활성 연결만 세는지 확인했습니다. 조건을 넣기 전 코드에서는 정렬 순서가 뒤바뀌어 실패하고, 넣은 뒤 통과했습니다. |
+| `./scripts/check.sh --rerun-tasks` | 이 세션 컨테이너의 Docker로 PostgreSQL 17.6 Testcontainers를 실행해 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit, 전체 Java 테스트 468개 중 464개 통과, 4개 건너뜀(외부 전송 opt-in), 실패 0개 |
+
+실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
