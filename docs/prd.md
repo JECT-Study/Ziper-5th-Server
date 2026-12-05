@@ -91,8 +91,9 @@
   - 클라이언트 관측 보고는 보고자 본인 카드에 즉시 반영하고, 서로 다른 사용자 2명 이상이 24시간 이내 동일 상태를 보고하거나 서버 배치(`JEC-9`)가 직접 확인한 경우에만 공유 상태(`product_links`) 갱신 및 전파
   - `REMOVED`·`SOLD_OUT` 상태 상품은 품절·접근 불가 상태로 표시하고 재발견 대상에서 제외 (`link_status NOT IN ('REMOVED', 'SOLD_OUT')` 대상만 노출)
 - **구매 완료 처리**:
-  - 상세·목록·재발견에서 `[구매 완료]` 선택 시 모든 일반 보드와 재발견 대상에서 제외
+  - 상세·목록·재발견에서 `[구매 완료]` 선택 시 연결된 모든 일반 보드 관계를 소프트 삭제하고 재발견 대상에서 제외
   - 별도 보드 행 생성 없이 전용 **'구매 완료 목록'**에서 상품당 1회만 노출
+  - 구매 완료 목록에서 1개 또는 여러 상품을 선택해 삭제하면 카드가 즉시 30일 휴지통으로 이동. 휴지통 복구 시 기존 방식대로 보드를 새로 선택하고 구매 예정 상태로 복귀
 - **삭제 범위 구분**:
   - **개별 보드에서만 상품 제거**: 해당 보드 연결을 소프트 삭제 (다른 보드에는 유지, 활성 보드 연결이 0개인 **고아 상품**이 되면 30일 휴지통 이동)
   - **보드 자체 삭제**: 해당 보드 연결을 소프트 삭제한 후, 활성 보드 연결이 0개인 **고아 상품만 30일 휴지통 이동** (다른 보드에도 담긴 상품은 유지)
@@ -236,7 +237,8 @@
      - `PRICE_DESC`: `ORDER BY pc.price DESC, pbc.created_at DESC, pbc.id DESC`
 2. **구매 완료 목록 조회 (`5-4`)**:
    - 조건: `pc.user_id = :userId AND pc.is_deleted = FALSE AND pc.status = 'PURCHASED'`
-   - 정렬 4종(`sort`, 기본 `RECENT`): `ORDER BY pc.updated_at DESC, pc.id DESC` / `ASC` / `pc.price ASC|DESC` (보드 조인 없이 `product_cards` 기준 1회 노출)
+   - 정렬 4종(`sort`, 기본 `RECENT`): 최초 등록 시각 `pc.created_at DESC, pc.id DESC` / `ASC` / `pc.price ASC|DESC NULLS LAST, pc.created_at DESC, pc.id DESC` (보드 조인 없이 `product_cards` 기준 1회 노출)
+   - 표시 항목: 원래 상품 URL, 쇼핑몰, 이름, 가격, 이미지 URL(자체 저장소 썸네일 우선), 대표 태그 하나(기본 태그 우선·ID 오름차순의 첫 항목), 최초 등록 시각. 태그가 없으면 `null`이다.
 3. **휴지통 목록 조회 (`RQ-TRH-F1`)**:
    - 조건: `pc.user_id = :userId AND pc.is_deleted = TRUE AND pc.deleted_at > now() - INTERVAL '30 days'`
    - D-Day 계산: `CEIL(EXTRACT(EPOCH FROM ((pc.deleted_at + INTERVAL '30 days') - now())) / 86400.0)`

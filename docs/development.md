@@ -6,11 +6,13 @@ Groovy Gradle을 사용하는 단일 모듈 프로젝트입니다. 기본 패키
 
 업무 기능은 `domain/<feature>` 아래에 `controller`, `service`, `repository`, `entity`, `dto` 패키지로 나눕니다. 실제 기능이 생길 때 필요한 패키지만 만듭니다. 공통 관심사는 `global` 아래 `config`, `security`, `persistence`, `error`, `observability`에 둡니다. 현재 구현된 공통 코드는 트랜잭션 범위 PostgreSQL advisory lock(`persistence`의 `AdvisoryLockRepository`), 보안(JWT·OAuth 토큰 검증 및 `RestClientAuthorizationCodeTokenResponseClient` 기반 무상태 인가 코드 교환 경계), 오류 처리, 관측 기능과 로컬 OpenAPI 설정입니다. 휴지통 조회·복구·영구 삭제는 `domain/trash`가 맡고, DB 조회 후 저장소 이미지 URL을 서명해 응답하는 경계는 `TrashQueryFacade`에 둡니다.
 
-상품 카드·보드·링크 쓰기가 함께 쓰는 advisory lock 키는 `board:{userId}` → `product-card:{userId}` → `link:{uuid}` → `link-id:{id}` 순서로만 잡습니다. 카드 등록은 보드 삭제와 같은 `board:`로 활성 보드 검증·연결을 직렬화하고, `ProductLinkService.resolveOrCreateLink`는 상태 갱신과 같은 `link-id:`를 잡은 채 최신 링크 상태를 반환합니다. 링크 잠금을 잡은 뒤에는 `board:`·`product-card:`를 잡지 않아 교착을 피합니다. 스토리지 서명처럼 외부 호출이 필요한 응답 조립은 `@Transactional` 밖(`ProductCardRegistrationFacade`)에서 합니다.
+상품 카드·보드·링크 쓰기가 함께 쓰는 advisory lock 키는 `board:{userId}` → `product-card:{userId}` → `link:{uuid}` → `link-id:{id}` 순서로만 잡습니다. 카드 등록은 보드 삭제와 같은 `board:`로 활성 보드 검증·연결을 직렬화하고, `ProductLinkService.resolveOrCreateLink`는 상태 갱신과 같은 `link-id:`를 잡은 채 최신 링크 상태를 반환합니다. 링크 잠금을 잡은 뒤에는 `board:`·`product-card:`를 잡지 않아 교착을 피합니다. 스토리지 서명처럼 외부 호출이 필요한 응답 조립은 DB 트랜잭션 밖에서 합니다. `ProductCardRegistrationFacade`는 서비스 호출 뒤 서명하고, `PurchasedProductService`는 읽기 전용 트랜잭션으로 목록을 조회한 뒤 서명합니다.
+
+구매 완료 전환은 사용자별 `board:` → `product-card:` 잠금과 카드 행 잠금 아래 활성 보드 연결 수를 먼저 계산한 뒤 모든 연결을 소프트 삭제하고 상태를 `PURCHASED`로 바꿉니다. 구매 완료 목록의 개별·다중 삭제는 선택한 카드가 모두 본인 소유의 활성 `PURCHASED` 상태인지 검증한 뒤 같은 트랜잭션에서 카드 자체를 소프트 삭제합니다. 일반 보드의 고아 처리는 활성 보드의 활성 연결이 없는 구매 예정 카드에 적용하고 구매 완료 카드는 목록 삭제 시에만 휴지통으로 이동합니다. 구매 완료 목록은 `product_cards`를 기준으로 읽기 전용 트랜잭션에서 페이지를 읽고, `PurchasedProductService`에서 트랜잭션 종료 후 외부 이미지 URL을 서명합니다.
 
 이메일 인증의 HTTP 계약·DB 발급 기록·요청 제한·번호 확인과 이메일 회원 가입(`EmailSignupService`)은 `domain/auth`가 맡습니다. 가입 후 토큰·세션 발급은 OAuth 로그인과 같은 `AuthService.startSession`을 사용하고 비밀번호 해시는 `global/security`의 `PasswordEncoder` 빈을 사용합니다. `global/security`의 `EmailCodeHmac`은 별도 키로 번호와 요청자 식별자를 해시하며 비밀이나 번호 원문을 로그에 남기지 않습니다.
 
-컨트롤러는 HTTP 입출력을 처리하고 서비스는 업무 규칙과 트랜잭션을 담당합니다. 엔티티를 API 응답으로 직접 노출하지 않습니다. 웹과 모바일 클라이언트가 같은 API를 사용할 예정입니다.
+컨트롤러는 HTTP 입출력을 처리하고 서비스는 업무 규칙과 트랜잭션을 담당합니다. JWT의 `sub`에 담긴 회원 ID 형식은 `global/security`의 `JwtUserId`에서 공통으로 검증합니다. 엔티티를 API 응답으로 직접 노출하지 않습니다. 웹과 모바일 클라이언트가 같은 API를 사용할 예정입니다.
 
 ## Java 스타일
 

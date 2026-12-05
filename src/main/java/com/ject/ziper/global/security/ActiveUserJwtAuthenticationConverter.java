@@ -20,22 +20,10 @@ public class ActiveUserJwtAuthenticationConverter implements Converter<Jwt, Abst
 
 	@Override
 	public AbstractAuthenticationToken convert(Jwt jwt) {
-		Long userId = parseUserId(jwt.getSubject());
+		Long userId = JwtUserId.parse(jwt.getSubject());
 		if (userId == null || !checker.isActive(userId)) {
 			throw new InvalidBearerTokenException("Inactive or unknown user");
 		}
 		return delegate.convert(jwt);
-	}
-
-	private static Long parseUserId(String subject) {
-		if (subject == null || subject.isEmpty() || subject.length() > 18) {
-			return null;
-		}
-		for (int i = 0; i < subject.length(); i++) {
-			if (subject.charAt(i) < '0' || subject.charAt(i) > '9') {
-				return null;
-			}
-		}
-		return Long.parseLong(subject);
 	}
 }
