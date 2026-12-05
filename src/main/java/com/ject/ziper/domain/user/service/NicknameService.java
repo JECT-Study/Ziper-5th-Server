@@ -22,11 +22,16 @@ public class NicknameService {
 
 	@Transactional(readOnly = true)
 	public void checkAvailable(String nickname) {
-		if (nickname == null || !NICKNAME.matcher(nickname).matches()) {
-			throw new BusinessException(ErrorCode.INVALID_NICKNAME);
-		}
+		validateFormat(nickname);
 		if (users.existsByNickname(nickname)) {
 			throw new BusinessException(ErrorCode.DUPLICATE_NICKNAME);
+		}
+	}
+
+	/** 중복 확인과 닉네임 변경이 같은 형식 규칙을 쓰도록 공유한다. */
+	public static void validateFormat(String nickname) {
+		if (nickname == null || !NICKNAME.matcher(nickname).matches()) {
+			throw new BusinessException(ErrorCode.INVALID_NICKNAME);
 		}
 	}
 }

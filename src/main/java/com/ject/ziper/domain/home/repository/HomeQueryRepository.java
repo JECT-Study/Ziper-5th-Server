@@ -1,6 +1,5 @@
 package com.ject.ziper.domain.home.repository;
 
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -19,19 +18,6 @@ public class HomeQueryRepository {
 
 	public HomeQueryRepository(JdbcTemplate jdbc) {
 		this.jdbc = jdbc;
-	}
-
-	public long countRediscoveryCandidates(long userId, Instant now) {
-		Long count = jdbc.queryForObject("""
-				SELECT COUNT(*)
-				FROM ziper.product_cards
-				WHERE user_id = ?
-				  AND is_deleted = FALSE
-				  AND status = 'PLANNED'
-				  AND link_status NOT IN ('REMOVED', 'SOLD_OUT')
-				  AND next_rediscovery_at <= ?
-				""", Long.class, userId, Timestamp.from(now));
-		return count != null ? count : 0L;
 	}
 
 	public List<BoardSummaryRow> findActiveBoardsWithProductCount(long userId) {

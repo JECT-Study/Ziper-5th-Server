@@ -12,6 +12,7 @@ import com.ject.ziper.domain.home.repository.HomeQueryRepository;
 import com.ject.ziper.domain.home.repository.HomeQueryRepository.BoardPreviewImageRow;
 import com.ject.ziper.domain.home.repository.HomeQueryRepository.BoardSummaryRow;
 import com.ject.ziper.domain.home.repository.HomeQueryRepository.RecentProductRow;
+import com.ject.ziper.domain.rediscovery.repository.RediscoveryQueryRepository;
 import com.ject.ziper.global.error.BusinessException;
 import com.ject.ziper.global.error.ErrorCode;
 
@@ -22,15 +23,19 @@ public class HomeQueryService {
 	public static final int MAX_RECENT_LIMIT = 50;
 
 	private final HomeQueryRepository homeQueryRepository;
+	private final RediscoveryQueryRepository rediscoveryQueryRepository;
 	private final Clock clock;
 
 	@Autowired
-	public HomeQueryService(HomeQueryRepository homeQueryRepository) {
-		this(homeQueryRepository, Clock.systemUTC());
+	public HomeQueryService(HomeQueryRepository homeQueryRepository,
+			RediscoveryQueryRepository rediscoveryQueryRepository) {
+		this(homeQueryRepository, rediscoveryQueryRepository, Clock.systemUTC());
 	}
 
-	public HomeQueryService(HomeQueryRepository homeQueryRepository, Clock clock) {
+	public HomeQueryService(HomeQueryRepository homeQueryRepository,
+			RediscoveryQueryRepository rediscoveryQueryRepository, Clock clock) {
 		this.homeQueryRepository = homeQueryRepository;
+		this.rediscoveryQueryRepository = rediscoveryQueryRepository;
 		this.clock = clock;
 	}
 
@@ -44,7 +49,8 @@ public class HomeQueryService {
 		}
 
 		Instant now = clock.instant();
-		long rediscoveryCount = homeQueryRepository.countRediscoveryCandidates(userId, now);
+		// 재발견 대상 판정 규칙은 재발견 도메인이 소유하고, 홈은 개수만 받는다.
+		long rediscoveryCount = rediscoveryQueryRepository.countCandidates(userId, now);
 		List<BoardSummaryRow> boardRows = homeQueryRepository.findActiveBoardsWithProductCount(userId);
 		List<BoardPreviewImageRow> previewRows = boardRows.isEmpty()
 				? List.of()
