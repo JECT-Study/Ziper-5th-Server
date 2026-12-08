@@ -217,7 +217,10 @@ class EmailLoginStateMachinePropertyTest {
 	}
 
 	private enum Outcome {
-		SUCCESS, UNAUTHORIZED, FORBIDDEN, LOCKED
+		SUCCESS,
+		UNAUTHORIZED,
+		FORBIDDEN,
+		LOCKED
 	}
 
 	private record OracleState(int failedAttempts, Instant lastFailedAt, Instant lockedUntil) {

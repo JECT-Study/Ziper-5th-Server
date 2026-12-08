@@ -22,6 +22,8 @@
 
 `V16__create_email_login_failures.sql`의 `ziper.email_login_failures`는 이메일 로그인 비밀번호 오입력을 `(email, requester_key)` 단위로 보관합니다. `email`은 로케일 비의존 `COLLATE "C"` 기준 소문자·공백 제거 값만 허용하고 `requester_key`는 클라이언트 IP를 `JWT_SECRET_BASE64` 키로 HMAC한 64자 hex이며 원본 IP는 저장하지 않습니다. `failed_attempts`는 1~5, `locked_until`은 5회일 때만 값을 가지며 로그인 성공 시 행을 지웁니다. 잠금이 끝났거나 마지막 실패 후 30분이 지난 행은 `last_failed_at` 인덱스를 사용하는 `EmailLoginFailureCleaner`가 1분마다 `FOR UPDATE SKIP LOCKED` 100건 배치로 삭제합니다([ADR 0026](adr/0026-email-login-lockout.md)).
 
+`V17__create_password_failures.sql`의 `ziper.password_failures`는 회원별 현재 비밀번호 오입력 횟수(1~5), 마지막 실패 시각, 5회 도달 시 30분 잠금 해제 시각을 보관합니다. 회원 삭제 시 함께 지워지고 현재 비밀번호 확인에 성공하면 행을 지웁니다. 잠금 해제 시각이나 마지막 실패 후 30분이 지난 행은 횟수 0으로 판정합니다. 현재는 비밀번호 변경에만 적용합니다([ADR 0027](adr/0027-password-failure-lockout.md)).
+
 `V6__create_product_and_tag_tables.sql`은 상품·보드 매핑·해시태그·파일·재발견 이벤트 스키마를 추가합니다([ADR 0015](adr/0015-product-card-and-rediscovery-schema.md), [백엔드 PRD](prd.md)). `product_boards`에는 `WHERE is_deleted = FALSE` 부분 고유 인덱스를 두어 동일 사용자 내 활성 보드 이름 중복을 막습니다. `product_cards`는 사용자별 동일 `product_url`을 단일 행(`UNIQUE (user_id, product_url)`)으로 관리하고 `product_board_card`로 여러 보드에 다대다 연결합니다. V13 이후 상품 전체 삭제 시 보드 연결 행은 소프트 삭제 상태로 보존하며, 일반 보드 조회는 활성 카드와 활성 연결만 집계합니다.
 
 `V13__soft_delete_product_board_card.sql`은 보드 연결에 `is_deleted`·`deleted_at`을 추가합니다([ADR 0022](adr/0022-soft-delete-board-card-links.md)). 기존 연결은 활성 상태로 유지합니다. 보드 내 상품 제거와 보드 자체 삭제는 연결 행을 소프트 삭제하고, 다른 활성 보드 연결이 없는 카드만 휴지통으로 이동합니다. 보드·홈 조회, 재발견 큐의 보드 저장 빈도·`savedBoardCount` 집계와 고아 판정은 `product_board_card.is_deleted = FALSE`만 사용합니다. 휴지통 복구는 현재 활성 보드 중 선택한 보드의 삭제 연결을 재활성화하거나 새 연결을 만들며, 카드의 다른 활성 연결은 소프트 삭제합니다. 상품 카드 영구 삭제는 DB `ON DELETE CASCADE`로 활성·삭제된 연결을 함께 제거합니다.

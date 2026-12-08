@@ -4,7 +4,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum ProductLinkCheckSource {
-	SERVER, CLIENT;
+	SERVER,
+	CLIENT;
 
 	public static Optional<ProductLinkCheckSource> fromValue(String value) {
 		if (value == null || value.isBlank()) {
