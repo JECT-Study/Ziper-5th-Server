@@ -14,7 +14,8 @@ public record OAuthLoginResponse(AuthType authType, UUID signupToken,
 		@Schema(description = "이번 요청에서 가입을 완료했는지 여부") boolean isNewUser, AgreementStatus agreements) {
 
 	public enum AuthType {
-		LOGIN, SIGNUP_REQUIRED
+		LOGIN,
+		SIGNUP_REQUIRED
 	}
 
 	public static OAuthLoginResponse signupRequired(UUID signupToken) {

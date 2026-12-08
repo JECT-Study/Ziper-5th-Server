@@ -1,5 +1,6 @@
 package com.ject.ziper.domain.auth.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
@@ -24,6 +25,7 @@ import com.ject.ziper.domain.auth.dto.TokenReissueRequest;
 import com.ject.ziper.domain.auth.dto.TokenResponse;
 import com.ject.ziper.domain.auth.service.AuthService;
 import com.ject.ziper.domain.auth.service.EmailLoginService;
+import com.ject.ziper.global.security.ClientIpResolver;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,11 +40,14 @@ public class AuthController {
 	private final AuthService authService;
 	private final EmailLoginService emailLogin;
 	private final SessionTokenTransport transport;
+	private final ClientIpResolver clientIpResolver;
 
-	public AuthController(AuthService authService, EmailLoginService emailLogin, SessionTokenTransport transport) {
+	public AuthController(AuthService authService, EmailLoginService emailLogin, SessionTokenTransport transport,
+			ClientIpResolver clientIpResolver) {
 		this.authService = authService;
 		this.emailLogin = emailLogin;
 		this.transport = transport;
+		this.clientIpResolver = clientIpResolver;
 	}
 
 	@PostMapping("/oauth/{provider}")
@@ -75,12 +80,12 @@ public class AuthController {
 	}
 
 	@PostMapping("/email/login")
-	@Operation(summary = "이메일·비밀번호 로그인", description = "가입한 이메일과 비밀번호를 검증하고 토큰과 현재 약관 동의 상태를 반환합니다.")
+	@Operation(summary = "이메일·비밀번호 로그인", description = "가입한 이메일과 비밀번호를 검증하고 토큰과 현재 약관 동의 상태를 반환합니다. 같은 이메일과 IP에서 5회 연속 실패하면 30분 동안 429 LOGIN_ATTEMPTS_EXCEEDED로 거부합니다.")
 	public ResponseEntity<TokenResponse> loginWithEmail(@Valid @RequestBody EmailLoginRequest request,
-			@RequestHeader HttpHeaders headers) {
+			@RequestHeader HttpHeaders headers, HttpServletRequest httpRequest) {
 		boolean useCookie = transport.useCookie(headers);
-		return transport.respond(HttpStatus.OK, useCookie,
-				emailLogin.login(request.email(), request.password(), headers.getFirst(HttpHeaders.USER_AGENT)));
+		return transport.respond(HttpStatus.OK, useCookie, emailLogin.login(request.email(), request.password(),
+				headers.getFirst(HttpHeaders.USER_AGENT), clientIpResolver.resolve(httpRequest)));
 	}
 
 	@PostMapping("/reissue")

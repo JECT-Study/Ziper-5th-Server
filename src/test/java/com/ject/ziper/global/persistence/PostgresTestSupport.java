@@ -28,5 +28,8 @@ public abstract class PostgresTestSupport {
 		registry.add("spring.flyway.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.flyway.user", () -> "ziper_migrator");
 		registry.add("spring.flyway.password", () -> MIGRATION_PASSWORD);
+		// OpenAPI tests boot @ActiveProfiles("local") against this shared container;
+		// keep the background mirror worker off so cached contexts cannot steal jobs.
+		registry.add("app.storage.worker-enabled", () -> "false");
 	}
 }

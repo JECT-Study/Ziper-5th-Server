@@ -4,7 +4,9 @@
 
 ## JWT 인증
 
-일반 API의 인증은 `Authorization: Bearer <token>` 헤더를 사용하는 무상태 방식입니다. Refresh Token 쿠키는 세션 재발급과 로그아웃에만 사용합니다. HS256 키는 Base64로 인코딩한 최소 32바이트 값이며 `JWT_SECRET_BASE64`로 전달합니다. `iss=ziper-server`, `aud=ziper-api`, 비어 있지 않은 `sub`, 유효한 `exp`를 검증합니다. 발급자와 대상은 환경 변수로 변경할 수 있습니다.
+Bearer 인증에서 JWT `sub`는 양수 `Long` 회원 ID여야 합니다. `JwtUserId`가 형식과 범위를 검증하며 유효하지 않은 값은 인증 변환기에서 401로 거부합니다.
+
+일반 API의 인증은 `Authorization: Bearer <token>` 헤더를 사용하는 무상태 방식입니다. Refresh Token 쿠키는 세션 재발급과 로그아웃에만 사용합니다. HS256 키는 Base64로 인코딩한 최소 32바이트 값이며 `JWT_SECRET_BASE64`로 전달합니다. `iss=ziper-server`, `aud=ziper-api`, 비어 있지 않은 `sub`, 유효한 `exp`를 검증합니다. 발급자와 대상은 환경 변수로 변경할 수 있습니다. 탈퇴 후 24시간 재가입 제한의 이메일·소셜 식별자 HMAC 키도 이 비밀에서 파생하므로([ADR 0025](adr/0025-user-withdrawal-hard-delete.md)) `JWT_SECRET_BASE64`를 교체하면 그 시점에 진행 중인 재가입 제한이 풀립니다. 별도 운영 비밀은 추가하지 않습니다.
 
 브라우저가 Refresh Token 쿠키를 받으려면 로그인·가입·재발급·로그아웃에 `X-Refresh-Token-Mode: cookie`와 `credentials: "include"`를 사용합니다. 서버는 쿠키 모드에서 `Origin`이 `CORS_ALLOWED_ORIGINS`에 명시된 출처와 정확히 일치할 때만 처리합니다. 일반 API는 Bearer 헤더를 사용하며 쿠키 인증용 CSRF 검사는 인증 경로의 쿠키 요청에 적용합니다. 인증 경로에 한해 CORS 자격 증명을 허용합니다.
 
@@ -19,6 +21,22 @@ Bearer API 인증은 서명·만료·클레임 검증 뒤 `sub`의 회원이 `us
 미가입 소셜 계정 확인 시 `SIGNUP_REQUIRED`와 10분 유효한 `signupToken`을 반환합니다. 클라이언트는 `POST /api/v1/auth/oauth/signup`에 가입 토큰과 동의 값을 제출합니다. 서비스 약관과 개인정보 수집·이용 동의가 확인된 뒤에만 이메일 유무와 관계없이 회원과 세션을 만들고 `authType: LOGIN`을 반환합니다.
 
 이메일 로그인 `POST /api/v1/auth/email/login`은 이메일과 비밀번호로 인증하고 세션을 생성합니다. 메일 발송 기능을 꺼도 로그인할 수 있습니다. 이메일·소셜 로그인 성공, 가입 완료, 토큰 재발급 응답은 `agreements`에 기록된 동의 여부와 시각을 포함합니다.
+
+같은 이메일과 같은 클라이언트 IP에서 5번 연속 틀리면 30분 동안 `LOGIN_ATTEMPTS_EXCEEDED`(`429`, `비밀번호 최대 입력 횟수를 초과했습니다. 30분 후 다시 시도해 주세요.`)로 거부하며 잠긴 동안에는 회원 조회와 비밀번호 해시 비교를 하지 않습니다. 1~4번째 실패는 `UNAUTHORIZED`(`401`)이고 30분이 지나거나 5번 전에 성공하면 횟수를 0으로 되돌립니다([ADR 0026](adr/0026-email-login-lockout.md)).
+
+### 클라이언트 IP 판별
+
+로그인 제한의 IP는 `ClientIpResolver`가 판별합니다. 기본값은 헤더를 읽지 않고 직전 홉 주소를 씁니다. `X-Forwarded-For`는 읽지 않습니다. 헤더 신뢰를 켜면 직전 홉이 신뢰 CIDR에 속하고, 공유 비밀이 설정돼 있으면 일치하며, 헤더가 정확히 하나이고 순수 IP 리터럴일 때만 사용하고 아니면 직전 홉으로 되돌립니다. IPv6는 `/64`로 묶고 IPv4-mapped IPv6는 IPv4로 풉니다. 원본 IP와 비밀은 저장·로그하지 않습니다.
+
+| 환경 변수 | 기본값 | 역할 |
+| --- | --- | --- |
+| `CLIENT_IP_TRUST_CF_CONNECTING_IP` | `false` | 프록시 클라이언트 IP 헤더 신뢰 여부 |
+| `CLIENT_IP_TRUSTED_PROXY_CIDRS` | 없음 | 신뢰할 직전 홉 CIDR 목록. 신뢰를 켜면 필수이며 `/0`은 거부 |
+| `CLIENT_IP_TRUSTED_HEADER_NAME` | `CF-Connecting-IP` | 신뢰 헤더 이름. 다른 값이면 공유 비밀 필수 |
+| `CLIENT_IP_PROXY_SECRET_HEADER` | `X-Ziper-Edge-Secret` | 공유 비밀을 담는 헤더 이름 |
+| `CLIENT_IP_PROXY_SECRET` | 없음 | Edge와 공유하는 32바이트 이상 비밀(로그·응답 노출 금지) |
+
+Worker의 위조 헤더(`X-Real-IP` 등) 제거와 공유 비밀 주입, Secret Manager 반영은 [JEC-97](https://linear.app/ject5-team6/issue/JEC-97)에서 별도로 진행하며 완료 전까지 운영은 기본값(Fail-Closed)입니다.
 
 ## 이메일 인증번호
 
@@ -102,7 +120,9 @@ ORDER BY jobs DESC;
 
 Gradle 컴파일과 테스트의 toolchain은 Java 21입니다. Docker의 `build` 단계는 JDK 21을 사용하고 `runtime-base`는 JRE 25를 사용합니다. `source`와 `release`는 같은 실행 기반을 공유합니다. 컴파일용 JDK를 단독으로 올리면 Java 21 toolchain을 찾지 못하므로 빌드 JDK와 Gradle toolchain은 함께 검토합니다.
 
-CI의 `container-smoke`는 기존 JAR를 사용하는 release 이미지의 DB 중단·복구 검증 후 `source` 이미지도 빌드해 로컬 소스 빌드 경로를 확인합니다.
+운영 컨테이너는 `read_only: true`와 기본 `noexec` 옵션의 `/tmp` `tmpfs`에서 실행되므로, `Dockerfile`은 `release`·`source` 이미지 빌드 시 JAR 안의 `BOOT-INF/lib/webp-imageio-*.jar`에서 대상 Linux 아키텍처의 `libwebp-imageio.so`를 미리 추출해 `/usr/lib/libwebp-imageio.so`에 배치하고 `ENTRYPOINT`에 `--enable-native-access=ALL-UNNAMED`를 지정합니다. `/app/app.jar` 바이트는 수정하지 않으며, 런타임에 `/tmp` 실행이 차단돼도 `webp-imageio`의 `NativeLoader`가 `java.library.path`(`/usr/lib`)에서 해당 공유 라이브러리를 로드합니다.
+
+CI의 `container-smoke`는 기존 JAR를 사용하는 release 이미지를 운영과 같은 `read_only: true`·`/tmp` `tmpfs`·`cap_drop: [ALL]`·`no-new-privileges:true` 조건으로 실행해 실제 `POST /api/v1/files/images` WebP 썸네일 인코딩과 DB 중단·복구를 검증한 뒤 `source` 이미지도 빌드해 로컬 소스 빌드 경로를 확인합니다.
 
 ## Sentry
 

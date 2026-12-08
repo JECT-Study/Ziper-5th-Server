@@ -3,6 +3,7 @@ package com.ject.ziper.domain.user.entity;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Objects;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -82,8 +83,20 @@ public class User {
 		return new User(email, passwordHash, nickname, marketingAgreed, null, now);
 	}
 
+	public void changeNickname(String nickname) {
+		this.nickname = Objects.requireNonNull(nickname);
+	}
+
 	public void recordLogin(Instant now) {
 		this.lastLoggedAt = now;
+	}
+
+	public boolean hasPassword() {
+		return passwordHash != null && !passwordHash.isBlank();
+	}
+
+	public void changePassword(String encodedPassword) {
+		this.passwordHash = encodedPassword;
 	}
 
 	public Long getId() {

@@ -4,7 +4,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum MetadataSource {
-	CLIENT, MANUAL;
+	CLIENT,
+	MANUAL;
 
 	public static Optional<MetadataSource> fromValue(String value) {
 		if (value == null || value.isBlank()) {
