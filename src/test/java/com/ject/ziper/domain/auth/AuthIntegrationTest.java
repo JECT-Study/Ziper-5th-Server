@@ -2,6 +2,7 @@ package com.ject.ziper.domain.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -180,6 +181,8 @@ class AuthIntegrationTest extends PostgresTestSupport {
 	@BeforeEach
 	void cleanTables() {
 		jdbc.update("DELETE FROM ziper.oauth_signup_tickets");
+		jdbc.update("DELETE FROM ziper.withdrawn_identities");
+		jdbc.update("DELETE FROM ziper.withdrawal_reasons");
 		sessionRepository.deleteAll();
 		productBoardRepository.deleteAll();
 		userRepository.deleteAll();
@@ -623,6 +626,32 @@ class AuthIntegrationTest extends PostgresTestSupport {
 	private static MockHttpServletRequestBuilder emailLogin(String email, String password) {
 		return post("/api/v1/auth/email/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
+	}
+
+	@Test
+	void 탈퇴한Kakao회원_24시간안에같은소셜계정으로로그인하면_403이고만료후에는가입절차로진행한다() throws Exception {
+		JsonNode signedUp = signup(pendingSignup(mvc.perform(post("/api/v1/auth/oauth/kakao")
+				.contentType(MediaType.APPLICATION_JSON).header(HttpHeaders.USER_AGENT, "Mozilla/5.0")
+				.content("{\"token\":\"kakao-token-with-email\"}")).andReturn()));
+		String refreshToken = signedUp.path("refreshToken").asText();
+
+		mvc.perform(delete("/api/v1/users/me")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + signedUp.path("accessToken").asText())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"RARELY_USED\"}"))
+				.andExpect(status().isNoContent());
+
+		assertThat(userRepository.count()).isZero();
+		assertThat(oauthUserRepository.count()).isZero();
+		mvc.perform(post("/api/v1/auth/reissue").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"refreshToken\":\"" + refreshToken + "\"}")).andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/v1/auth/oauth/kakao").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"token\":\"kakao-token-with-email\"}")).andExpect(status().isForbidden())
+				.andExpect(jsonPath("code").value("REJOIN_RESTRICTED"));
+
+		jdbc.update("UPDATE ziper.withdrawn_identities SET blocked_until = CURRENT_TIMESTAMP - INTERVAL '1 second'");
+		pendingSignup(mvc.perform(post("/api/v1/auth/oauth/kakao").contentType(MediaType.APPLICATION_JSON)
+				.header(HttpHeaders.USER_AGENT, "Mozilla/5.0").content("{\"token\":\"kakao-token-with-email\"}"))
+				.andReturn());
 	}
 
 	private String pendingSignup(MvcResult result) throws Exception {

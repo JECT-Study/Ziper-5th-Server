@@ -223,3 +223,17 @@ PR #93(`JECT-83`)이 `product_board_card.is_deleted`(V13)를 추가한 뒤 `orig
 | `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 전체 Java 테스트 484개 중 481개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
 
 소셜 가입의 자동 닉네임 생성(`NicknameGenerator`)은 `nickname:` 잠금을 잡지 않으므로, 같은 `Ziper`+5자리 닉네임을 동시에 요청하는 극히 드문 경합은 DB `UNIQUE` 제약이 막고 이 경우 500이 될 수 있습니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
+## 2026-12-05 JEC-74 회원 탈퇴 즉시 영구 삭제와 24시간 재가입 제한
+
+`origin/develop`의 `d459902`에서 `feat/JEC-74-user-withdrawal` 브랜치를 만들었습니다. 세션 컨테이너의 Docker 데몬으로 PostgreSQL 17.6 Testcontainers를 사용했고 `PostgresTestSupport`는 바꾸지 않았습니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `UserWithdrawalIntegrationTest` 8개, `UserWithdrawalOpenApiTest` 1개 | 통과. 미인증 401, 데이터가 있는 이메일 회원 탈퇴 시 회원·보드·카드·보드 연결·커스텀 태그·세션 삭제와 다른 회원 데이터 보존, `files.owner_user_id` `NULL`, 익명 사유 행에 회원 식별 컬럼 없음, 재가입 제한 해시 1건(64자 hex, 원문 미포함)과 약 24시간 만료, 탈퇴 후 기존 Access Token·Refresh Token·재요청 401, `OTHER` 직접 입력 공백 제거 저장과 정확히 100자 허용, 사유 누락·알 수 없는 사유·`OTHER` 입력 누락·공백만·101자 400과 회원 유지, 소셜 회원 탈퇴 시 `oauth_users` 삭제와 이메일·소셜 해시 2건, 탈퇴 이메일의 인증번호 요청이 대소문자와 무관하게 `403 REJOIN_RESTRICTED`이고 다른 이메일·만료 후에는 201 |
+| `AuthIntegrationTest`에 1개 추가 | 통과. 테스트용 카카오 서버로 가입한 회원이 탈퇴하면 Refresh Token 재발급 401, 같은 카카오 계정 로그인 `403 REJOIN_RESTRICTED`, 제한 만료 후에는 가입 절차(`SIGNUP_REQUIRED`)로 진행 |
+| `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 전체 Java 테스트 499개 중 496개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
+
+소셜 플랫폼 연동 해제(unlink), R2 객체 즉시 삭제, 웹 Refresh 쿠키 만료는 구현하지 않았습니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
+
+같은 날 PR #104(`JECT-72` 마이페이지)가 병합된 `origin/develop`(`643bef1`)을 이 브랜치에 병합하고 `docs/verification.md`의 두 섹션 충돌만 해소한 뒤 `./scripts/check.sh`를 다시 실행해 종료 코드 0을 얻었습니다. 전체 Java 테스트 514개 중 511개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개입니다.

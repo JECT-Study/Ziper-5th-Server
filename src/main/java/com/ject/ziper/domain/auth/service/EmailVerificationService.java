@@ -19,6 +19,7 @@ import com.ject.ziper.domain.auth.repository.EmailVerificationRepository;
 import com.ject.ziper.domain.auth.repository.EmailVerificationRepository.AuthCode;
 import com.ject.ziper.domain.auth.repository.EmailVerificationRepository.EmailFailures;
 import com.ject.ziper.domain.user.repository.UserRepository;
+import com.ject.ziper.domain.user.service.RejoinRestrictionService;
 import com.ject.ziper.global.error.BusinessException;
 import com.ject.ziper.global.error.ErrorCode;
 import com.ject.ziper.global.persistence.AdvisoryLockRepository;
@@ -41,12 +42,14 @@ public class EmailVerificationService {
 	private final JavaMailSender mailSender;
 	private final TransactionTemplate transactions;
 	private final EmailCodeHmac hmac;
+	private final RejoinRestrictionService rejoinRestrictions;
 	private final String from;
 	private final SecureRandom random = new SecureRandom();
 
 	public EmailVerificationService(EmailVerificationRepository repository, UserRepository users,
 			AdvisoryLockRepository locks, JavaMailSender mailSender, TransactionTemplate transactions,
-			@Value("${app.mail.code-secret-base64:}") String secretBase64, @Value("${app.mail.from:}") String from) {
+			RejoinRestrictionService rejoinRestrictions, @Value("${app.mail.code-secret-base64:}") String secretBase64,
+			@Value("${app.mail.from:}") String from) {
 		if (from.isBlank()) {
 			throw new IllegalArgumentException("Email sender address is required");
 		}
@@ -56,6 +59,7 @@ public class EmailVerificationService {
 		this.mailSender = mailSender;
 		this.transactions = transactions;
 		this.hmac = new EmailCodeHmac(secretBase64);
+		this.rejoinRestrictions = rejoinRestrictions;
 		this.from = from;
 	}
 
@@ -159,6 +163,7 @@ public class EmailVerificationService {
 		if (users.existsByEmailIgnoreCase(email)) {
 			throw new BusinessException(ErrorCode.EMAIL_ALREADY_REGISTERED);
 		}
+		rejoinRestrictions.checkEmail(email);
 	}
 
 	private FailureState failureState(String email, Instant now) {

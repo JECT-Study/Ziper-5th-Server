@@ -68,7 +68,9 @@ public enum ErrorCode {
 																																																																							HttpStatus.BAD_REQUEST,
 																																																																							"올바르지 않은 메타데이터 출처입니다."), INVALID_BOARD_SELECTION(
 																																																																									HttpStatus.BAD_REQUEST,
-																																																																									"상품을 저장할 보드를 1개 이상 선택해 주세요.");
+																																																																									"상품을 저장할 보드를 1개 이상 선택해 주세요."), REJOIN_RESTRICTED(
+																																																																											HttpStatus.FORBIDDEN,
+																																																																											"탈퇴 후 24시간 이내에는 동일한 계정으로 재가입할 수 없습니다.");
 
 	private final HttpStatus status;
 	private final String detail;
