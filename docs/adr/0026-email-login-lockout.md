@@ -9,7 +9,7 @@
 
 ## 결정
 
-제한 키는 `(정규화한 이메일, requester_key)`이다. 이메일은 `trim` 후 소문자로 바꾸고, `requester_key`는 `JWT_SECRET_BASE64`를 키로 한 HMAC-SHA256(`"email-login-requester:" + 클라이언트 IP 버킷`) 64자 hex이며 원본 IP는 저장하지 않는다. `ziper.email_login_failures`(V15)에 실패 횟수(1~5), 마지막 실패 시각, 5회 도달 시 30분 잠금 해제 시각을 두고 로그인 성공 시 행을 지운다. 잠금 해제 시각이나 마지막 실패 후 30분이 지난 행은 횟수 0으로 판정한다. 5번째 실패와 잠금 중 요청은 `LOGIN_ATTEMPTS_EXCEEDED`(429, `비밀번호 최대 입력 횟수를 초과했습니다. 30분 후 다시 시도해 주세요.`), 1~4번째 실패는 기존 `UNAUTHORIZED`(401)이며 [ADR 0012](0012-email-verification-lockout.md)와 같은 방식이다.
+제한 키는 `(정규화한 이메일, requester_key)`이다. 이메일은 `trim` 후 소문자로 바꾸고, `requester_key`는 `JWT_SECRET_BASE64`를 키로 한 HMAC-SHA256(`"email-login-requester:" + 클라이언트 IP 버킷`) 64자 hex이며 원본 IP는 저장하지 않는다. `ziper.email_login_failures`(V16)에 실패 횟수(1~5), 마지막 실패 시각, 5회 도달 시 30분 잠금 해제 시각을 두고 로그인 성공 시 행을 지운다. 잠금 해제 시각이나 마지막 실패 후 30분이 지난 행은 횟수 0으로 판정한다. 5번째 실패와 잠금 중 요청은 `LOGIN_ATTEMPTS_EXCEEDED`(429, `비밀번호 최대 입력 횟수를 초과했습니다. 30분 후 다시 시도해 주세요.`), 1~4번째 실패는 기존 `UNAUTHORIZED`(401)이며 [ADR 0012](0012-email-verification-lockout.md)와 같은 방식이다.
 
 `EmailLoginService.login`은 `@Transactional` 대신 `TransactionTemplate`을 사용해 실패 기록을 커밋한 뒤 트랜잭션 밖에서 오류로 응답한다. `login-failure:{email}:{requesterKey}` advisory lock으로 같은 키의 동시 요청을 직렬화해 동시 시도가 한도를 넘어 BCrypt를 병렬 실행하지 못하게 한다. 잠긴 요청은 회원 조회와 `PasswordEncoder.matches`를 건너뛴다. 미가입 이메일, 비밀번호 없는 OAuth 전용 계정, 오답은 같은 비교를 거쳐 같은 횟수로 센다. 탈퇴 계정의 정답은 기존처럼 403이며 횟수를 바꾸지 않는다. 마지막 실패 후 30분이 지난 기록과 잠금이 끝난 기록은 `EmailLoginFailureCleaner`가 1분마다 `FOR UPDATE SKIP LOCKED` 배치(100건)로 지운다.
 

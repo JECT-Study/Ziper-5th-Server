@@ -50,7 +50,10 @@
     - `PATCH /api/v1/users/me/nickname`: 중복 확인 API(`GET /api/v1/users/nickname/availability`)와 같은 형식 규칙으로 검증하고 `{ nickname }`을 반환한다. 현재 본인 닉네임과 같으면 변경 없이 성공한다. 형식 오류 `400 INVALID_NICKNAME`, 다른 회원과 중복 `409 DUPLICATE_NICKNAME`
     - 닉네임 변경은 이메일 가입과 같은 `nickname:{소문자 닉네임}` advisory lock으로 직렬화한 뒤 중복을 확인한다. 탈퇴·미존재 회원 토큰은 인증 단계에서 `401`로 거부한다
   - **비밀번호 변경**: 이메일 가입 계정 대상 (현재 비밀번호 검증 + 영문/숫자/특수문자 8자 이상 새 비밀번호 설정, 소셜 전용 계정은 거부)
-  - **회원 탈퇴**: 탈퇴 사유 선택 후 즉시 모든 기기 세션 종료 및 `WITHDRAWN` 소프트 삭제 처리 (탈퇴 계정 재로그인·토큰 재발급 차단)
+  - **회원 탈퇴** (`DELETE /api/v1/users/me`, [ADR 0025](adr/0025-user-withdrawal-hard-delete.md)): 탈퇴 사유 1개(`RARELY_USED` | `HARD_TO_USE` | `INCONVENIENT_SAVING` | `OTHER`, `OTHER`는 공백 제거 후 1~100자 직접 입력 필수)를 받아 30일 유예 없이 회원 행과 모든 종속 데이터(보드·상품 카드·메모/태그·휴지통·세션 등)를 **즉시 영구 삭제**한다. 소셜 연동 행(`oauth_users`)도 삭제하며, 삭제 즉시 기존 Access·Refresh Token은 `401`로 거부된다. 성공 시 `204`
+    - 탈퇴 사유는 회원을 식별할 수 없는 익명 통계(`withdrawal_reasons`: 사유 코드·기타 입력·탈퇴 시각)로만 남긴다
+    - **24시간 재가입 제한**: 탈퇴 시각부터 24시간 동안 같은 이메일(대소문자 무시) 또는 같은 소셜 계정(제공자+소셜 ID)으로 신규 가입(이메일 인증번호 발급·이메일 가입·소셜 신규 가입)을 `403 REJOIN_RESTRICTED`("탈퇴 후 24시간 이내에는 동일한 계정으로 재가입할 수 없습니다.")로 거부한다. 식별자는 원문 대신 서버 키 HMAC 해시와 만료 시각만 `withdrawn_identities`에 보관하고 24시간 뒤 자동 해제한다(이전 데이터 복구 불가)
+    - 업로드·미러링 이미지 파일의 외부 저장소(R2) 객체는 즉시 지우지 않고 고아 파일 정리(`JEC-10`)가 회수한다. 소셜 플랫폼 연동 해제(unlink)는 후속 이슈에서 다룬다
   - *1차 MVP 제외*: ID/PW 찾기
 
 ### 2.2 상품 등록 및 메타데이터 추출
@@ -137,7 +140,7 @@
 
 - **1차 MVP 포함**:
   - 소셜(카카오·네이버·애플) 및 이메일 회원가입·로그인·자동 로그인·로그아웃
-  - 마이페이지 조회, 프로필(닉네임) 수정, 비밀번호 변경(이메일 계정), 회원 탈퇴(`WITHDRAWN` 소프트 삭제)
+  - 마이페이지 조회, 프로필(닉네임) 수정, 비밀번호 변경(이메일 계정), 회원 탈퇴(즉시 영구 삭제 + 24시간 재가입 제한)
   - 외부 공유하기 및 앱 내 링크 등록 + 1차 지원몰(무신사·에이블리·지그재그) 앱 격리 WebView 자동 추출 + 서버 추출 규칙(`extraction-rules`)·문자열 기반 URL 확인(`url-check`) + 수기 입력(`MANUAL`) 폴백 ([ADR 0019](adr/0019-client-side-product-extraction-and-url-policy.md))
   - 외부 Object Storage(Cloudflare R2 Standard) 기반 B-2 단일 중해상도 WebP 썸네일 저장(`files`, 유저 직접 업로드 + 저장 직후 1회 DB 작업 테이블 기반 비동기 OG 이미지 미러링) + `imageStatus` + 원본 `image_url` 폴백 + 카테고리 대체 아이콘 5종 ([ADR 0017](adr/0017-product-image-storage-and-thumbnail-policy.md))
   - 한 줄 메모 및 다중 해시태그(기본 4종 보호 + 유저별 커스텀 태그 조회·생성·삭제)
@@ -159,7 +162,7 @@
 | 인증 | `RQ-AUTH-10`~`12` | 시작/소셜 | F/B | 소셜·이메일 시작 화면, 소셜 신규 회원은 필수 약관 동의 후 가입(`Ziper`+5자리 난수 닉네임, `'기본 보드'` 생성) |
 | 인증 | `RQ-AUTH-13`~`15` | 이메일가입 | F/B | 이메일·비밀번호(영문/숫자/특수문자 8자+) 입력, 6자리 번호(3분 유효, 5회 실패 시 30분 잠금) |
 | 인증 | `RQ-AUTH-16`~`17`, `6` | 로그인/유지 | F/B | 이메일 로그인(이메일+IP 5회 연속 실패 시 30분 잠금), Refresh Token 회전 기반 자동 로그인, 기기별 세션 로그아웃 |
-| 마이페이지 | `RQ-MYP-01`~`04` | 마이페이지 | F/B | 내 정보 조회, 프로필(닉네임) 수정, 비밀번호 변경(이메일 계정), 회원 탈퇴(`WITHDRAWN` 소프트 삭제) |
+| 마이페이지 | `RQ-MYP-01`~`04` | 마이페이지 | F/B | 내 정보 조회, 프로필(닉네임) 수정, 비밀번호 변경(이메일 계정), 회원 탈퇴(즉시 영구 삭제, 24시간 재가입 제한) |
 | 외부공유 | `RQ-SAV-A1`~`A4` | A1~A4 | F/B | 외부 공유 URL 수신 → 앱 격리 WebView 리다이렉트 추적·자동 추출 + 서버 `url-check`, 실패·미지원 시 `MANUAL` 수기 보정 전환 |
 | 앱내등록 | `RQ-SAV-B1`~`B6` | B1~B6 | F/B | 홈/보드 내 `(+)` 진입(보드 내 진입 시 기본 체크), URL 붙여넣기·추출·수기 보정·필수값 검증 |
 | 공통시트 | `RQ-SAV-C1`~`C6` | C1~C5, C-IMG | F/B | 보드 다중 선택, 바텀시트 내 새 보드 즉석 생성·자동 체크, 유저별 커스텀 태그, 직접 이미지 업로드·대체 아이콘 5종 |
@@ -179,7 +182,7 @@
 
 1. **`ziper.users`**
    - 상태 값 도메인: `status IN ('ACTIVE', 'WITHDRAWN')`.
-   - 회원 탈퇴 시 즉시 해당 유저의 모든 `sessions`를 삭제하고 `status = 'WITHDRAWN'`으로 소프트 삭제 처리한다. `WITHDRAWN` 상태 계정은 로그인 및 토큰 재발급을 거부한다.
+   - 회원 탈퇴 시 `users` 행을 물리 삭제하고 `ON DELETE CASCADE`로 세션·보드·상품 카드·태그·링크 보고 등 종속 행을 함께 삭제한다. `files.owner_user_id`는 `NULL`이 되어 고아 파일 정리 대상이 된다. 연결된 `oauth_users` 행도 삭제한다. `WITHDRAWN` 값은 과거 호환을 위해 도메인에 남아 있으나 탈퇴 API는 사용하지 않는다([ADR 0025](adr/0025-user-withdrawal-hard-delete.md)).
 2. **`ziper.product_boards`**
    - 기본 보드 불변식: 회원가입 시 `(user_id, name='기본 보드', modifiable=false, is_deleted=false)` 1개 행 필수 생성. `modifiable=false`인 행은 이름 변경·삭제 요청 시 `BusinessException`으로 거부한다.
    - 보드명 길이 규칙: 공백 포함 최대 **10자** (`btrim(name) <> ''`, DTO 및 도메인 검증).
@@ -213,7 +216,7 @@
    - `ziper.product_links`: 정규화 URL(`canonical_url UNIQUE`) 단위 공유 링크 상태(`shop`, `status IN ('AVAILABLE', 'SOLD_OUT', 'REMOVED', 'UNKNOWN')` 기본 `UNKNOWN`, `checked_at` nullable, `check_source IN ('SERVER', 'CLIENT')` nullable, `updated_at`).
    - `ziper.product_link_reports`: 클라이언트 관측 기록(`link_id`, `user_id`, `status IN ('AVAILABLE', 'SOLD_OUT', 'REMOVED')`, `observed_at`, `created_at`). 동일 사용자·링크 단위 보고 빈도를 제한(`429`)하고, 서로 다른 사용자 2명 이상이 24시간 이내 동일 상태를 보고하면 `product_links` 공유 상태를 갱신해 하위 카드(더 최근의 본인 보고가 없는 카드)에 전파한다.
 
-9. **`ziper.email_login_failures`** (`V15`)
+9. **`ziper.email_login_failures`** (`V16`)
    - 키 `(email, requester_key)`: 정규화한 이메일과 클라이언트 IP의 HMAC 해시(원본 IP 미저장). `failed_attempts BETWEEN 1 AND 5`, `locked_until`은 5회일 때만 값을 가진다. `locked_until` 이후이거나 `last_failed_at` 후 30분이 지난 행은 횟수 0으로 판정하고 로그인 성공 시 삭제한다.
 
 ---
@@ -231,7 +234,7 @@
 | **7. 재발견 `[유지]` 선택** (`RQ-RED-E3`) | • `card.status == 'PLANNED'` AND `card.is_deleted == FALSE` | • `oldStage == 0` 이면 `newStage = 1`, `interval = 30 days`<br>• `oldStage >= 1` 이면 `newStage = 2`, `interval = 90 days`<br>• `card.rediscovery_stage = newStage`, `card.last_interacted_at = now()`, `card.next_rediscovery_at = now() + interval`<br>• `user_card_events`에 `REDISCOVERY_KEEP` 기록 | 30일 또는 90일 동안 재발견 큐에서 제외 |
 | **8. 휴지통 지정 복구** (`RQ-TRH-F2`) | • 본인 카드가 삭제 상태이고 삭제 후 30일 미만<br>• 요청한 `targetBoardIds`(1개 이상)가 모두 본인 소유 활성 보드 | • 기존 활성 카드 연결은 소프트 삭제<br>• 선택한 보드의 과거 연결은 재활성화하고 새 연결은 삽입 (`created_at = now()`)<br>• `card.is_deleted = FALSE`, `card.deleted_at = NULL`, `card.status = 'PLANNED'`, `card.rediscovery_stage = 0`, `card.next_rediscovery_at = now() + 14d` | 선택한 현재 활성 보드에만 복구 완료 |
 | **9. 휴지통 영구 삭제 (수동 / 30일 만료)** (`RQ-TRH-F1`) | • 수동 단일·다중: 요청한 카드 모두 본인 소유 및 `is_deleted == TRUE`; 다중은 1개 이상<br>• 만료 배치: `card.is_deleted == TRUE AND card.deleted_at <= now() - INTERVAL '30 days'` | • 수동 다중은 한 트랜잭션에서 요청한 카드 전체를 삭제하고 하나라도 유효하지 않으면 모두 유지<br>• `DELETE FROM ziper.product_cards` (`ON DELETE CASCADE`로 매핑·이벤트 함께 삭제) | DB에서 영구 파기 |
-| **10. 회원 탈퇴** (`RQ-MYP-04`) | • `user.status == 'ACTIVE'` | • `DELETE FROM ziper.sessions WHERE user_id = :userId`<br>• `user.status = 'WITHDRAWN'` (및 탈퇴 사유 기록) | 즉시 세션 종료 및 탈퇴 계정 재로그인·토큰 재발급 차단 |
+| **10. 회원 탈퇴** (`RQ-MYP-04`) | • `user.status == 'ACTIVE'`<br>• 사유 코드 1개, `OTHER`이면 기타 입력 1~100자 | • `board:{userId}` → `product-card:{userId}` → `oauth:` → `email:` 잠금<br>• 이메일·소셜 식별자 HMAC 해시를 `withdrawn_identities`에 `blocked_until = now() + 24h`로 저장(만료 행 정리)<br>• 익명 `withdrawal_reasons` 삽입<br>• `DELETE FROM ziper.users WHERE id = :userId` (`CASCADE`) 후 `oauth_users` 행 삭제 | 모든 세션·데이터 즉시 영구 삭제, 24시간 동안 같은 계정 신규 가입 거부 |
 
 ---
 
