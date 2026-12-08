@@ -22,6 +22,22 @@ Bearer API 인증은 서명·만료·클레임 검증 뒤 `sub`의 회원이 `us
 
 이메일 로그인 `POST /api/v1/auth/email/login`은 이메일과 비밀번호로 인증하고 세션을 생성합니다. 메일 발송 기능을 꺼도 로그인할 수 있습니다. 이메일·소셜 로그인 성공, 가입 완료, 토큰 재발급 응답은 `agreements`에 기록된 동의 여부와 시각을 포함합니다.
 
+같은 이메일과 같은 클라이언트 IP에서 5번 연속 틀리면 30분 동안 `LOGIN_ATTEMPTS_EXCEEDED`(`429`, `비밀번호 최대 입력 횟수를 초과했습니다. 30분 후 다시 시도해 주세요.`)로 거부하며 잠긴 동안에는 회원 조회와 비밀번호 해시 비교를 하지 않습니다. 1~4번째 실패는 `UNAUTHORIZED`(`401`)이고 30분이 지나거나 5번 전에 성공하면 횟수를 0으로 되돌립니다([ADR 0026](adr/0026-email-login-lockout.md)).
+
+### 클라이언트 IP 판별
+
+로그인 제한의 IP는 `ClientIpResolver`가 판별합니다. 기본값은 헤더를 읽지 않고 직전 홉 주소를 씁니다. `X-Forwarded-For`는 읽지 않습니다. 헤더 신뢰를 켜면 직전 홉이 신뢰 CIDR에 속하고, 공유 비밀이 설정돼 있으면 일치하며, 헤더가 정확히 하나이고 순수 IP 리터럴일 때만 사용하고 아니면 직전 홉으로 되돌립니다. IPv6는 `/64`로 묶고 IPv4-mapped IPv6는 IPv4로 풉니다. 원본 IP와 비밀은 저장·로그하지 않습니다.
+
+| 환경 변수 | 기본값 | 역할 |
+| --- | --- | --- |
+| `CLIENT_IP_TRUST_CF_CONNECTING_IP` | `false` | 프록시 클라이언트 IP 헤더 신뢰 여부 |
+| `CLIENT_IP_TRUSTED_PROXY_CIDRS` | 없음 | 신뢰할 직전 홉 CIDR 목록. 신뢰를 켜면 필수이며 `/0`은 거부 |
+| `CLIENT_IP_TRUSTED_HEADER_NAME` | `CF-Connecting-IP` | 신뢰 헤더 이름. 다른 값이면 공유 비밀 필수 |
+| `CLIENT_IP_PROXY_SECRET_HEADER` | `X-Ziper-Edge-Secret` | 공유 비밀을 담는 헤더 이름 |
+| `CLIENT_IP_PROXY_SECRET` | 없음 | Edge와 공유하는 32바이트 이상 비밀(로그·응답 노출 금지) |
+
+Worker의 위조 헤더(`X-Real-IP` 등) 제거와 공유 비밀 주입, Secret Manager 반영은 [JEC-97](https://linear.app/ject5-team6/issue/JEC-97)에서 별도로 진행하며 완료 전까지 운영은 기본값(Fail-Closed)입니다.
+
 ## 이메일 인증번호
 
 `EMAIL_MAIL_ENABLED`의 기본값은 `false`입니다. 활성화할 때 `EMAIL_FROM`, 별도 Base64 인코딩 32바이트 이상 키 `EMAIL_CODE_SECRET_BASE64`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`를 런타임 환경에서 공급합니다. 운영 기본 발신인 Mailgun을 쓰면 `joonamin.dev` 도메인의 SPF·DKIM DNS 검증을 완료한 뒤 호스트 `smtp.mailgun.org`, 포트 `587`, 발신 주소(`EMAIL_FROM`)와 SMTP 사용자 이름(`MAIL_USERNAME`)을 `noreply@joonamin.dev`로 설정하고 `MAIL_PASSWORD`에는 Mailgun SMTP 비밀번호를 사용합니다(로컬 테스트에서 Gmail을 쓰면 `smtp.gmail.com`, 포트 `587`, 앱 비밀번호 사용). SMTP 인증·STARTTLS와 서버 인증서 호스트 검증을 켜며 연결·읽기·쓰기 시간 제한은 각각 5초입니다. SMTP는 readiness 검사에 포함하지 않습니다.

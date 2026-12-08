@@ -54,3 +54,4 @@
 - [0019 클라이언트 격리 WebView 상품 추출, URL 정규화 및 링크 상태 경계](adr/0019-client-side-product-extraction-and-url-policy.md)
 - [0020 홈서버에서 상품 이미지 미러링 실행](adr/0020-home-image-mirror-worker.md) — 0017에서 미정이었던 실행 주체 확정
 - [0025 회원 탈퇴 즉시 영구 삭제와 24시간 재가입 제한](adr/0025-user-withdrawal-hard-delete.md) — PRD의 `WITHDRAWN` 소프트 삭제 결정을 대체
+- [0026 이메일 로그인 (이메일·IP) 단위 반복 실패 잠금과 신뢰 프록시 IP 경계](adr/0026-email-login-lockout.md)

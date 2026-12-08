@@ -181,6 +181,7 @@ class AuthIntegrationTest extends PostgresTestSupport {
 	@BeforeEach
 	void cleanTables() {
 		jdbc.update("DELETE FROM ziper.oauth_signup_tickets");
+		jdbc.update("DELETE FROM ziper.email_login_failures");
 		jdbc.update("DELETE FROM ziper.withdrawn_identities");
 		jdbc.update("DELETE FROM ziper.withdrawal_reasons");
 		sessionRepository.deleteAll();
@@ -621,6 +622,18 @@ class AuthIntegrationTest extends PostgresTestSupport {
 		}
 		jdbc.update("UPDATE ziper.users SET status = 'WITHDRAWN' WHERE id = ?", user.getId());
 		mvc.perform(emailLogin("login@example.com", "valid123!")).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void 기본FailClosed설정에서_프록시IP헤더를바꿔보내면_헤더를무시하고직전홉으로잠근다() throws Exception {
+		userRepository.save(User.createEmailUser("failclosed@example.com", passwordEncoder.encode("valid123!"), "기본잠금",
+				false, Instant.now().minusSeconds(60)));
+		for (int i = 1; i <= 5; i++) {
+			mvc.perform(emailLogin("failclosed@example.com", "wrong123!").header("CF-Connecting-IP", "203.0.113." + i))
+					.andExpect(status().is(i < 5 ? 401 : 429));
+		}
+		mvc.perform(emailLogin("failclosed@example.com", "valid123!").header("CF-Connecting-IP", "203.0.113.99"))
+				.andExpect(status().isTooManyRequests()).andExpect(jsonPath("code").value("LOGIN_ATTEMPTS_EXCEEDED"));
 	}
 
 	private static MockHttpServletRequestBuilder emailLogin(String email, String password) {
