@@ -115,6 +115,7 @@ class SecurityConfigurationTest {
 				.header("Access-Control-Request-Method", "POST")
 				.header("Access-Control-Request-Headers", "Authorization, Content-Type")).andExpect(status().isOk())
 				.andExpect(header().string("Access-Control-Allow-Origin", "https://app.example.com"))
+				.andExpect(header().string("Access-Control-Max-Age", "7200"))
 				.andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
 		mvc.perform(options("/private").header("Origin", "https://evil.example.com")
 				.header("Access-Control-Request-Method", "POST")).andExpect(status().isForbidden())
