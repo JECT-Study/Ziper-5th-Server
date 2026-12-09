@@ -138,6 +138,7 @@ public class SecurityConfiguration {
 		cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
 		cors.setExposedHeaders(List.of("X-Request-Id", "ETag"));
 		cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-None-Match", "sentry-trace", "baggage"));
+		cors.setMaxAge(7200L);
 		var authCors = new CorsConfiguration(cors);
 		authCors.setAllowCredentials(true);
 		var authHeaders = new ArrayList<>(cors.getAllowedHeaders());
