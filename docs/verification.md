@@ -237,3 +237,14 @@ PR #93(`JECT-83`)이 `product_board_card.is_deleted`(V13)를 추가한 뒤 `orig
 소셜 플랫폼 연동 해제(unlink), R2 객체 즉시 삭제, 웹 Refresh 쿠키 만료는 구현하지 않았습니다. 실제 앱 기동과 클라이언트 E2E는 수행하지 않았습니다.
 
 같은 날 PR #104(`JECT-72` 마이페이지)가 병합된 `origin/develop`(`643bef1`)을 이 브랜치에 병합하고 `docs/verification.md`의 두 섹션 충돌만 해소한 뒤 `./scripts/check.sh`를 다시 실행해 종료 코드 0을 얻었습니다. 전체 Java 테스트 514개 중 511개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개입니다.
+
+## 2026-12-11 JEC-81 재발견 스와이프 액션
+
+`origin/develop`의 `69dee1e`에서 `feat/JEC-81-rediscovery-action` 브랜치를 만들었습니다. 프론트(`Ziper-5th-Client`)가 이미 호출하는 `POST /api/v1/rediscovery/cards/{cardId}/actions` 계약(`RediscoveryActionRequest`·`RediscoveryActionResponse`)에 맞췄습니다. 세션 컨테이너의 Docker 데몬으로 PostgreSQL 17.6 Testcontainers를 사용했고 `PostgresTestSupport`는 바꾸지 않았습니다.
+
+| 검사 | 결과 |
+| --- | --- |
+| `RediscoveryActionIntegrationTest` 9개, `RediscoveryActionOpenApiTest` 1개 | 통과. 미인증 401, 유지 시 단계 0→1(30일)·1→2(90일)·2→2(90일)과 `nextRediscoveryDays`·보드 연결 유지·큐 제외, 두 보드 카드의 구매 완료 시 `PURCHASED`·활성 연결 0·구매 완료 목록 노출·큐 제외, 삭제 시 휴지통 이동·활성 연결 0·휴지통 목록 노출·큐 제외, 세 액션의 `affectedBoardCount = 2`와 `REDISCOVERY_*` 이벤트 1건, 타인·없는·휴지통 카드 404와 무변경, 구매 완료 카드 409와 무변경, 허용하지 않은 액션·액션 누락 400, OpenAPI 경로·요청 enum·응답 4개 필드 |
+| `./scripts/check.sh` | 종료 코드 0. 문서 정책·검사기 자체 테스트·PR 정책 테스트, Spotless·Checkstyle·ArchUnit과 전체 Java 테스트 618개 중 615개 통과, 3개 건너뜀(외부 전송 opt-in), 실패 0개 |
+
+실제 앱 기동과 프론트 연동 E2E는 수행하지 않았습니다.
