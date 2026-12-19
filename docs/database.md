@@ -48,7 +48,7 @@
 
 쿼리 시간 계측은 Sentry 활성화 시 런타임 Hikari 내부의 P6Spy driver·URL prefix로 수행합니다. 환경 변수의 PostgreSQL URL·자격과 `spring.datasource.hikari`의 풀 설정을 유지합니다. Flyway는 기존 migrator 연결을 사용하며 Sentry 비활성 시에는 Boot 기본 DataSource 구성을 사용합니다. 실제 역할 분리와 풀 설정은 `TracingIntegrationTest`로 확인합니다.
 
-`spy.properties`는 SQL 파일 로그를 비활성화합니다. Sentry에는 SQL 원문·바인딩 값·DB 이름 대신 fingerprint와 소요 시간·상태·부모 span을 남깁니다. 부모 repository/service와 코드의 prepared SQL을 대조해 원인을 찾습니다. SQL 원문 기반의 Sentry 자동 N+1 탐지나 PostgreSQL 실행 계획을 제공하지 않으며 반복 fingerprint의 개수로 직접 확인합니다. 로컬 Compose는 `SENTRY_PROFILE_SESSION_SAMPLE_RATE`도 앱에 전달하며 기본 0.0에서는 profiler를 시작하지 않습니다.
+`spy.properties`는 SQL 파일 로그를 비활성화합니다. Sentry의 JDBC span은 바인딩 자리를 `?`로 표시하고 시간·상태·부모 span과 fingerprint를 보존합니다. 반복 횟수와 누적 시간이 큰 쿼리의 JOIN·WHERE·ORDER BY 열을 확인하고, 대표 데이터가 있는 검증 DB에서 실행 계획과 기존 인덱스를 대조합니다. Sentry는 PostgreSQL 실행 계획을 수집하지 않습니다. 로컬 Compose는 `SENTRY_PROFILE_SESSION_SAMPLE_RATE`도 앱에 전달하며 기본 0.0에서는 profiler를 시작하지 않습니다.
 
 ## Supabase 연결 준비
 

@@ -2,10 +2,9 @@ package com.ject.ziper.global.observability;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +15,7 @@ import org.springframework.web.ErrorResponse;
 
 import com.ject.ziper.global.error.BusinessException;
 
+import io.sentry.SentryEvent;
 import io.sentry.SentryOptions;
 import io.sentry.protocol.SentrySpan;
 import io.sentry.protocol.Request;
@@ -33,6 +33,7 @@ public class SentryConfiguration {
 			}
 			event.setUser(null);
 			redactRequest(event.getRequest());
+			redactDatabaseError(event);
 			return event;
 		};
 	}
@@ -54,9 +55,29 @@ public class SentryConfiguration {
 		return (transaction, hint) -> {
 			transaction.setUser(null);
 			redactRequest(transaction.getRequest());
+			if (transaction.getBreadcrumbs() != null) {
+				transaction.getBreadcrumbs()
+						.removeIf(crumb -> QueryBreadcrumbListener.CATEGORY.equals(crumb.getCategory()));
+			}
 			transaction.getSpans().replaceAll(span -> span.getOp().startsWith("db.") ? safeQuerySpan(span) : span);
 			return transaction;
 		};
+	}
+
+	private static void redactDatabaseError(SentryEvent event) {
+		var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+		for (Throwable cause = event.getThrowable(); cause != null && seen.add(cause); cause = cause.getCause()) {
+			if (cause instanceof SQLException sql) {
+				event.setMessage(null);
+				if (event.getExceptions() != null) {
+					event.getExceptions().forEach(exception -> exception.setValue(null));
+				}
+				if (sql.getSQLState() != null && sql.getSQLState().matches("[A-Z0-9]{5}")) {
+					event.setTag("db.sqlstate", sql.getSQLState());
+				}
+				return;
+			}
+		}
 	}
 
 	private static void redactRequest(Request request) {
@@ -75,22 +96,13 @@ public class SentryConfiguration {
 	}
 
 	private static SentrySpan safeQuerySpan(SentrySpan span) {
-		String fingerprint = queryFingerprint(span.getDescription());
+		String fingerprint = QueryTemplate.fingerprint(span.getDescription());
+		String description = "db.query".equals(span.getOp()) && "auto.db.jdbc".equals(span.getOrigin())
+				? QueryTemplate.description(span.getDescription())
+				: "JDBC " + fingerprint;
 		return new SentrySpan(span.getStartTimestamp(), span.getTimestamp(), span.getTraceId(), span.getSpanId(),
-				span.getParentSpanId(), span.getOp(), "JDBC " + fingerprint, span.getStatus(), span.getOrigin(),
-				Map.of(), span.getMeasurements(), Map.of("db.query.fingerprint", fingerprint));
-	}
-
-	private static String queryFingerprint(String statement) {
-		if (statement == null) {
-			return "unknown";
-		}
-		try {
-			byte[] digest = MessageDigest.getInstance("SHA-256").digest(statement.getBytes(StandardCharsets.UTF_8));
-			return HexFormat.of().formatHex(digest).substring(0, 16);
-		} catch (NoSuchAlgorithmException exception) {
-			throw new IllegalStateException("JVM must support SHA-256", exception);
-		}
+				span.getParentSpanId(), span.getOp(), description, span.getStatus(), span.getOrigin(), Map.of(),
+				span.getMeasurements(), Map.of("db.query.fingerprint", fingerprint));
 	}
 
 	private static boolean isHealth(String value) {

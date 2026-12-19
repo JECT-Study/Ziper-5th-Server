@@ -25,6 +25,7 @@ import com.ject.ziper.global.persistence.PostgresTestSupport;
 import com.p6spy.engine.spy.P6SpyDriver;
 import com.zaxxer.hikari.HikariDataSource;
 
+import io.sentry.Breadcrumb;
 import io.sentry.Sentry;
 import io.sentry.SpanStatus;
 
@@ -68,17 +69,19 @@ class TracingIntegrationTest extends PostgresTestSupport {
 		assertThat(queries).allSatisfy(span -> {
 			assertThat(span.getParentSpanId()).isIn(repositories.stream().map(value -> value.getSpanId()).toList());
 			assertThat(span.getTimestamp() - span.getStartTimestamp()).isGreaterThanOrEqualTo(0.04);
-			assertThat(span.getDescription()).matches("JDBC [a-f0-9]{16}");
+			assertThat(span.getDescription()).isEqualTo("SELECT ?::text FROM pg_sleep(?)");
+			assertThat(span.getData()).containsOnlyKeys("db.query.fingerprint");
 		});
-		assertThat(queries.getFirst().getDescription()).isEqualTo(queries.getLast().getDescription());
+		assertThat(queries.getFirst().getData()).isEqualTo(queries.getLast().getData());
 		assertThat(transaction.getSpans().stream().filter(span -> span.getOp().equals("function"))).singleElement()
 				.satisfies(span -> assertThat(span.getParentSpanId()).isEqualTo(service.getSpanId()));
+		assertThat(transaction.getBreadcrumbs()).noneMatch(crumb -> "db.query".equals(crumb.getCategory()));
 		assertThat(transaction.getRequest().getHeaders()).isNull();
 		assertThat(transaction.getRequest().getQueryString()).isNull();
 		var encoded = new StringWriter();
 		Sentry.getCurrentScopes().getOptions().getSerializer().serialize(transaction, encoded);
-		assertThat(encoded.toString()).doesNotContain(TracingFixtures.PRIVATE_VALUE, "pg_sleep", "SELECT",
-				RUNTIME_PASSWORD, "Bearer");
+		assertThat(encoded.toString()).contains("SELECT ?::text FROM pg_sleep(?)")
+				.doesNotContain(TracingFixtures.PRIVATE_VALUE, RUNTIME_PASSWORD, "Bearer");
 		assertThat(dataSource).isInstanceOf(HikariDataSource.class);
 		assertThat(((HikariDataSource) dataSource).getDriverClassName()).isEqualTo(P6SpyDriver.class.getName());
 		assertThat(((HikariDataSource) dataSource).getMaximumPoolSize()).isEqualTo(5);
@@ -88,20 +91,55 @@ class TracingIntegrationTest extends PostgresTestSupport {
 	}
 
 	@Test
-	void SQL실패요청_계측된경로를실행하면_공개오류계약을유지하고실패한쿼리스팬을남긴다() {
+	void SQL실패요청_계측된경로를실행하면_공개오류계약을유지하고실패한쿼리스팬을남긴다() throws Exception {
 		transport.transactions.clear();
+		transport.events.clear();
 		var headers = new HttpHeaders();
 		headers.setBearerAuth(MonitoringIntegrationTest.token());
 		var response = http.exchange("/tracing-fixture/failure", HttpMethod.GET, new HttpEntity<>(headers),
 				String.class);
 		assertThat(response.getStatusCode().value()).isEqualTo(500);
-		assertThat(response.getBody()).doesNotContain("SELECT", "tracing_missing_fixture");
+		assertThat(response.getBody()).doesNotContain("SELECT", TracingFixtures.PRIVATE_VALUE);
 		Sentry.flush(5000);
 		var transaction = transport.transactions.stream()
 				.filter(value -> value.getTransaction().equals("GET /tracing-fixture/failure")).findFirst()
 				.orElseThrow();
-		assertThat(transaction.getSpans().stream().filter(span -> span.getOp().equals("db.query"))).singleElement()
-				.satisfies(span -> assertThat(span.getStatus()).isEqualTo(SpanStatus.INTERNAL_ERROR));
+		assertThat(transaction.getSpans().stream().filter(span -> span.getOp().equals("db.query")))
+				.extracting(span -> span.getStatus()).containsExactly(SpanStatus.OK, SpanStatus.INTERNAL_ERROR);
+		assertQueryBreadcrumbs();
+	}
+
+	@Test
+	void 샘플링하지않는요청_SQL오류가발생하면_트레이스없이해당요청의쿼리기록을남긴다() throws Exception {
+		transport.transactions.clear();
+		var headers = new HttpHeaders();
+		headers.setBearerAuth(MonitoringIntegrationTest.token());
+		headers.set("sentry-trace", "c55fd9edcc7b459f998ad79eac170d89-2d5f2e762b31403f-0");
+		for (int i = 0; i < 2; i++) {
+			transport.events.clear();
+			var response = http.exchange("/tracing-fixture/failure", HttpMethod.GET, new HttpEntity<>(headers),
+					String.class);
+			assertThat(response.getStatusCode().value()).isEqualTo(500);
+			Sentry.flush(5000);
+			assertThat(transport.transactions).isEmpty();
+			assertQueryBreadcrumbs();
+		}
+	}
+
+	private void assertQueryBreadcrumbs() throws Exception {
+		assertThat(transport.events).hasSize(1);
+		var event = transport.events.getFirst();
+		assertThat(event.getTag("db.sqlstate")).isEqualTo("22P02");
+		assertThat(event.getExceptions()).anyMatch(exception -> "PSQLException".equals(exception.getType()));
+		var encoded = new StringWriter();
+		Sentry.getCurrentScopes().getOptions().getSerializer().serialize(event, encoded);
+		assertThat(encoded.toString().contains(TracingFixtures.PRIVATE_VALUE)).isFalse();
+		var queries = event.getBreadcrumbs().stream().filter(crumb -> "db.query".equals(crumb.getCategory())).toList();
+		assertThat(queries).extracting(Breadcrumb::getMessage).containsExactly("SELECT ?::text FROM pg_sleep(?)",
+				"SELECT ?::integer");
+		assertThat(queries).extracting(crumb -> crumb.getData().get("status")).containsExactly("ok", "error");
+		assertThat(queries).allSatisfy(crumb -> assertThat(crumb.getData()).containsOnlyKeys("duration_ms", "status"));
+		assertThat(((Number) queries.getFirst().getData().get("duration_ms")).doubleValue()).isGreaterThanOrEqualTo(40);
 	}
 
 	@Test

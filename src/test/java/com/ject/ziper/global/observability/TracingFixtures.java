@@ -67,6 +67,7 @@ final class TracingFixtures {
 
 		@GetMapping("/tracing-fixture/failure")
 		void failure() {
+			repository.lookup(PRIVATE_VALUE);
 			repository.fail();
 		}
 	}
@@ -102,7 +103,7 @@ final class TracingFixtures {
 
 		@SentrySpan(operation = "repository", description = "TracingFixture.failure")
 		public void fail() {
-			jdbc.execute("SELECT * FROM ziper.tracing_missing_fixture");
+			jdbc.queryForObject("SELECT ?::integer", Integer.class, PRIVATE_VALUE);
 		}
 	}
 
