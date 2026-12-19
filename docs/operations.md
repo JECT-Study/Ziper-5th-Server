@@ -155,7 +155,9 @@ HTTP 트랜잭션 아래에 `@SentrySpan` 서비스·저장소와 JDBC 쿼리를
 
 Profile session sampling은 요청마다가 아니라 SDK 초기화 때 한 번 결정합니다. async-profiler를 포함하며 macOS·Linux에서 사용합니다. 기본 배포와 일반 테스트의 profiling은 비활성이며 검증 환경에서 명시적으로 세션 비율을 올립니다. 헬스체크 trace 제외는 유지합니다.
 
-DB span은 전송 전에 `JDBC <fingerprint>`로 바꾸고 SQL 원문·바인딩 값·DB 이름·추가 태그를 제거합니다. 시간·상태·부모는 유지하므로 같은 prepared SQL의 반복 횟수와 누적 시간을 비교할 수 있습니다. SQL 원문 기반의 자동 N+1 판정과 실행 계획 수집은 제공하지 않습니다. 부모 repository/service와 코드의 SQL을 대조해 원인을 찾습니다.
+Traces에서 `db.query` span의 SQL 템플릿과 소요 시간을 확인합니다. 바인딩 자리는 `?`로 표시합니다. 같은 prepared SQL의 반복 횟수와 누적 시간은 `db.query.fingerprint`로 비교할 수 있습니다. 주석·달러 인용 등 지원하지 않는 구문이나 4,096자를 넘는 문장은 `JDBC <fingerprint>`로 표시합니다. 인덱스 추가 전 [DB 문서](database.md#쿼리-시간-계측)에 따라 실행 계획을 별도로 확인합니다.
+
+Issues에서 오류 이벤트의 `db.query` Breadcrumb을 보면 같은 HTTP 요청에서 오류가 발생하기 전까지의 SQL 템플릿, `duration_ms`, `status`를 확인할 수 있습니다. 트레이스 샘플링에서 빠진 요청도 오류 이벤트가 수집되면 이 기록을 볼 수 있습니다. SDK가 보관하는 최근 기록으로 범위가 제한됩니다. SQL 예외의 상세 메시지는 제거하고 예외 타입·스택과 유효한 `db.sqlstate`를 남깁니다. Sentry Logs 스트리밍과 요청 본문 수집은 계속 끕니다.
 
 실제 Sentry 전송은 DSN을 비공개 환경 변수로 공급한 뒤 실행합니다. Docker와 PostgreSQL Testcontainers가 필요하며 검증용 API·서비스·SQL만 실행합니다.
 
