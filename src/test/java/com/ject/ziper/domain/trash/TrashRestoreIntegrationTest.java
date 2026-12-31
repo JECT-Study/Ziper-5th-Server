@@ -127,7 +127,7 @@ class TrashRestoreIntegrationTest extends PostgresTestSupport {
 		assertThat(jdbc.queryForObject("""
 				SELECT EXTRACT(EPOCH FROM (next_rediscovery_at - last_interacted_at))
 				FROM ziper.product_cards WHERE id = ?
-				""", Double.class, cardId)).isEqualTo(14d * 86400d);
+				""", Double.class, cardId)).isEqualTo(7d * 86400d);
 	}
 
 	@Test

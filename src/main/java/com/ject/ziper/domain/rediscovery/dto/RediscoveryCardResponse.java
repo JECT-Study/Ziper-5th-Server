@@ -25,5 +25,5 @@ public record RediscoveryCardResponse(
 		@Schema(description = "해시태그 목록 (기본 태그 우선, ID 오름차순)", requiredMode = RequiredMode.REQUIRED) List<TagResponse> tags,
 		@Schema(description = "상품이 담긴 활성 보드 수", example = "2", requiredMode = RequiredMode.REQUIRED) int savedBoardCount,
 		@Schema(description = "마지막 상세 조회·원본 이동·저장 시점부터 경과한 일수 (내림)", example = "15", requiredMode = RequiredMode.REQUIRED) long daysElapsed,
-		@Schema(description = "재발견 주기 단계 (0=14일, 1=30일, 2=90일)", example = "0", requiredMode = RequiredMode.REQUIRED) int rediscoveryStage) {
+		@Schema(description = "재발견 주기 단계 (0=7일, 1=30일, 2=90일)", example = "0", requiredMode = RequiredMode.REQUIRED) int rediscoveryStage) {
 }

@@ -36,7 +36,7 @@ public class ProductCardDetailController {
 	}
 
 	@GetMapping("/{cardId}")
-	@Operation(summary = "상품 카드 상세 조회", description = "본인이 소유한 활성 상품 카드의 전체 상세 정보(상품명·가격·메모·이미지·링크 상태·연결 보드·해시태그)를 조회합니다. 조회 시 재발견 주기가 0단계(+14일)로 초기화되고 VIEW_DETAIL 이벤트가 기록됩니다. 링크가 REMOVED 또는 SOLD_OUT 상태여도 저장된 정보를 그대로 조회할 수 있습니다.")
+	@Operation(summary = "상품 카드 상세 조회", description = "본인이 소유한 활성 상품 카드의 전체 상세 정보(상품명·가격·메모·이미지·링크 상태·연결 보드·해시태그)를 조회합니다. 조회 시 재발견 주기가 0단계(+7일)로 초기화되고 VIEW_DETAIL 이벤트가 기록됩니다. 링크가 REMOVED 또는 SOLD_OUT 상태여도 저장된 정보를 그대로 조회할 수 있습니다.")
 	public ResponseEntity<ProductCardDetailResponse> getProductCardDetail(
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
 			@Parameter(description = "조회할 상품 카드 ID", example = "1") @PathVariable Long cardId) {
@@ -45,7 +45,7 @@ public class ProductCardDetailController {
 	}
 
 	@PostMapping("/{cardId}/open-original")
-	@Operation(summary = "원본 쇼핑몰 이동 이벤트 기록", description = "사용자가 원본 쇼핑몰 링크를 열어 이동했음을 기록합니다. 재발견 주기가 0단계(+14일)로 초기화되고 OPEN_ORIGINAL_URL 이벤트가 저장되며, 상품 카드의 구매 상태(PLANNED/PURCHASED)는 변경되지 않습니다.")
+	@Operation(summary = "원본 쇼핑몰 이동 이벤트 기록", description = "사용자가 원본 쇼핑몰 링크를 열어 이동했음을 기록합니다. 재발견 주기가 0단계(+7일)로 초기화되고 OPEN_ORIGINAL_URL 이벤트가 저장되며, 상품 카드의 구매 상태(PLANNED/PURCHASED)는 변경되지 않습니다.")
 	public ResponseEntity<OpenOriginalResponse> openOriginalUrl(
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
 			@Parameter(description = "이동할 상품 카드 ID", example = "1") @PathVariable Long cardId) {

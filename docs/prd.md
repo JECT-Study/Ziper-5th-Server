@@ -119,13 +119,14 @@
   - 과거 연결 여부와 관계없이 현재 활성 보드를 선택할 수 있다. 휴지통 상품 목록은 이전 보드 선택 힌트를 반환하지 않는다.
 
 ### 2.5 방치 상품 재발견(Rediscovery) 스와이프
-- **노출 대상**: 구매 예정 상태이면서 원본 링크가 삭제·접근 불가가 아니고(`link_status <> 'REMOVED'`, 품절 `SOLD_OUT` 포함), 대기 주기(최초 14일 / 연장 30일·90일)가 경과한 상품 (동일 URL은 세션당 1회만 노출). 홈 재발견 대기 수와 같은 조건을 사용한다
+- **노출 대상**: 구매 예정 상태이면서 원본 링크가 삭제·접근 불가가 아니고(`link_status <> 'REMOVED'`, 품절 `SOLD_OUT` 포함), 대기 주기(최초 7일 / 연장 30일·90일)가 경과한 상품 (동일 URL은 세션당 1회만 노출). 홈 재발견 대기 수와 같은 조건을 사용한다
 - **주기 연장 및 리셋**:
   - 주기 기준 시각은 저장일이 아니라 **최종 상세 조회·원본 이동 시점**이다. 저장 직후에는 저장 시점이 기준이다
-  - 최초 저장 또는 마지막 상세 조회·원본 이동 후 **14일** 경과 시 진입
+  - 최초 저장 또는 마지막 상세 조회·원본 이동 후 **7일** 경과 시 진입
+  - 최초 주기 7일은 출시 초기 2~3주 동안의 시범 운영값이며, `[유지]` 선택 비율이 지나치게 높으면 기존 14일로 되돌리는 방안을 검토한다. 값을 바꿔도 이미 저장된 `next_rediscovery_at`은 유지되고, 이후 저장·상세 조회·원본 이동·휴지통 복구부터 새 주기를 적용한다
   - 스와이프에서 `[유지]` 선택 시: **1차 30일 → 2차 이후 90일 단위**로 대기 기간 연장
-  - 일반 보드에서 **상품 상세 조회 또는 `[원본 이동]` 클릭 시**: 연장 단계와 무관하게 **즉시 최초 14일 주기로 리셋**
-  - `[삭제]`·`[구매했어요]`를 선택하기 전까지 14일 → 30일 → 90일 → 90일 … 주기로 계속 노출
+  - 일반 보드에서 **상품 상세 조회 또는 `[원본 이동]` 클릭 시**: 연장 단계와 무관하게 **즉시 최초 7일 주기로 리셋**
+  - `[삭제]`·`[구매했어요]`를 선택하기 전까지 7일 → 30일 → 90일 → 90일 … 주기로 계속 노출
 - **노출 우선순위**: 대기 상품 중 **최근 30일 이내 상품 저장 빈도가 가장 높은 보드**에 속한 상품을 우선 배치하고, 저장 빈도가 같으면 가장 최근에 상품이 저장된 보드 순으로 배치한다. 상품 종류(카테고리)와 해시태그는 우선순위에 사용하지 않는다
 - **스와이프 액션 및 3초 되돌리기** (`POST /api/v1/rediscovery/cards/{cardId}/actions`, 요청 `{ action: KEEP | PURCHASE | DELETE }`, 응답 `{ cardId, action, affectedBoardCount, nextRediscoveryDays }`):
   - 본인 소유의 활성(`is_deleted = FALSE`) 구매 예정(`PLANNED`) 카드만 처리한다. 없거나 타인·휴지통 카드는 `404 PRODUCT_CARD_NOT_FOUND`, 이미 구매 완료된 카드는 `409 CONFLICT`
@@ -149,7 +150,7 @@
   - 한 줄 메모 및 다중 해시태그(기본 4종 보호 + 유저별 커스텀 태그 조회·생성·삭제)
   - 상품 링크 상태 모델(`product_links`·`product_link_reports`, `link_status`·`link_checked_at`·`link_check_source`, `JEC-90`)
   - 홈 요약(재발견 대기 수·보드별 대표 썸네일 최대 3장·최근 저장), 다중 보드 관리(보드 상세 4종 정렬·태그 필터), 상품 상세/수정, 구매 완료 목록, 30일 휴지통 및 지정 복구(상품 카드)
-  - 방치 상품 재발견 스와이프 (14/30/90일 주기, 클라 3초 지연 전송 기반 되돌리기, Stateless 완료 금액 리포트)
+  - 방치 상품 재발견 스와이프 (7/30/90일 주기, 클라 3초 지연 전송 기반 되돌리기, Stateless 완료 금액 리포트)
 - **1차 MVP 제외 / 별도 분리 (후속·개선)**:
   - 별도 백그라운드/개선 이슈: OG 이미지 비동기 리사이징 워커 고도화·고아 파일 정리(`JEC-10`), 외부 쇼핑몰 주기적 링크 동기화(`JEC-9`), 재발견 서버 `UNDO` API(예비)
   - 1차 제외: ID/PW 찾기, 삭제된 보드 복구
@@ -170,9 +171,9 @@
 | 앱내등록 | `RQ-SAV-B1`~`B6` | B1~B6 | F/B | 홈/보드 내 `(+)` 진입(보드 내 진입 시 기본 체크), URL 붙여넣기·추출·수기 보정·필수값 검증 |
 | 공통시트 | `RQ-SAV-C1`~`C6` | C1~C5, C-IMG | F/B | 보드 다중 선택, 바텀시트 내 새 보드 즉석 생성·자동 체크, 유저별 커스텀 태그, 직접 이미지 업로드·대체 아이콘 5종 |
 | 홈/보드 | `RQ-BOR-D1`~`D4` | D1~D4 | F/B | 홈 요약(재발견 수·보드 3장 썸네일·최근 저장), 보드 목록(순수 최신 생성순 `created_at DESC`·10자 제한·중복 금지), 카드 4:3 비율 및 20자 말줄임 |
-| 보드상세 | `RQ-BOR-D5`~`D7` | D5~D7 | F/B | 정렬 4종·태그 필터, 상세/원본 이동 시 14일 주기 리셋, 수동 구매완료 일괄 동기화, 보드 삭제 시 고아 상품만 휴지통 이동 |
+| 보드상세 | `RQ-BOR-D5`~`D7` | D5~D7 | F/B | 정렬 4종·태그 필터, 상세/원본 이동 시 7일 주기 리셋, 수동 구매완료 일괄 동기화, 보드 삭제 시 고아 상품만 휴지통 이동 |
 | 상품상세 | `RQ-DTL-51`~`56` | 5-1~5-4, MOD, DEL | F/B | 전체 상품명·쇼핑몰명(`shop`)·링크 상태·메모·태그·소속 보드 조회 및 수정, 구매 완료 이동, 상세 삭제 시 모든 보드에서 휴지통 이동 |
-| 재발견 | `RQ-RED-E1`~`E8` | E-1~E-7, END | F/B | 14/30/90일 경과 상품 URL당 1회 노출(`REMOVED` 제외, `SOLD_OUT` 포함, 최근 30일 보드 저장 빈도 우선), 유지·구매완료·삭제 동기화, 클라 3초 지연 되돌리기, Stateless 완료 금액 리포트 |
+| 재발견 | `RQ-RED-E1`~`E8` | E-1~E-7, END | F/B | 7/30/90일 경과 상품 URL당 1회 노출(`REMOVED` 제외, `SOLD_OUT` 포함, 최근 30일 보드 저장 빈도 우선), 유지·구매완료·삭제 동기화, 클라 3초 지연 되돌리기, Stateless 완료 금액 리포트 |
 | 휴지통 | `RQ-TRH-F1`~`F2` | F1, F2 | F/B | 휴지통 30일 D-Day 표시 및 만료 시 자동 영구 삭제, 현재 보유한 활성 보드 1개 이상 선택 복구 |
 
 ---
@@ -229,7 +230,7 @@
 | 액션 (Action) | 선행 조건 (Pre-condition) | DB 상태 변경 (Mutation) | 후행 보장 (Post-condition) |
 | --- | --- | --- | --- |
 | **1. 상품 신규 등록** | • 필수값 검증 통과: `productUrl`, `productTitle`(HTML 제거·최대 200자), `price`(0 이상), 카드 이미지(`imageUrl`/`imageFileId`/`fallbackIcon` 중 1개 이상; `imageUrl`은 `https` 및 지원몰 `imageHosts` 검증), `boardIds`(1개 이상), 해시태그(1개 이상), `metadataSource`(`CLIENT`\|`MANUAL`)<br>• 요청한 모든 `boardIds`가 해당 `user_id`의 활성 보드(`is_deleted = FALSE`)<br>• `(user_id, canonical_url)` 미존재 (존재 시 `409`) | • `product_links` 조회/생성 후 `product_cards` 생성 (`product_url = canonical_url`, `shop`, `price`, 카드 이미지, `metadata_source`, `image_status`, `link_id`, `link_status`, `status='PLANNED'`, `rediscovery_stage=0`, `last_interacted_at=now()`, `next_rediscovery_at=now()+14d`, `is_deleted=FALSE`)<br>• 외부 `imageUrl` 존재 시 같은 트랜잭션에서 DB 이미지 미러링 작업 등록(`image_status='PENDING'`). 예외: (a) 직접 업로드 파일(`imageFileId`)이 함께 있으면 미러링하지 않으며, (b) 도메인별·전역 미러링 플래그가 OFF이면 작업을 등록하지 않고 원본 `imageUrl` 참조 + `fallbackIcon` 폴백으로 두며 `image_status='NONE'`으로 기록<br>• 선택한 모든 보드에 `product_board_card` 삽입<br>• 입력된 태그(1개 이상, 기본 태그 또는 해당 유저의 커스텀 태그) Upsert 후 `product_card_tags` 삽입 | 선택한 모든 보드에서 상품 조회 가능, 커밋 후 빠른 경로 워커가 미러링 수행 |
-| **2. 상품 상세 조회 / 원본 이동** (`RQ-BOR-D5`) | • `card.user_id == currentUserId`<br>• `card.is_deleted == FALSE` | • `card.rediscovery_stage = 0`<br>• `card.last_interacted_at = now()`<br>• `card.next_rediscovery_at = now() + INTERVAL '14 days'`<br>• `user_card_events`에 `VIEW_DETAIL` 또는 `OPEN_ORIGINAL_URL` 삽입 | 기존 30일/90일 연장 상태였더라도 즉시 14일 주기로 리셋됨 |
+| **2. 상품 상세 조회 / 원본 이동** (`RQ-BOR-D5`) | • `card.user_id == currentUserId`<br>• `card.is_deleted == FALSE` | • `card.rediscovery_stage = 0`<br>• `card.last_interacted_at = now()`<br>• `card.next_rediscovery_at = now() + INTERVAL '7 days'`<br>• `user_card_events`에 `VIEW_DETAIL` 또는 `OPEN_ORIGINAL_URL` 삽입 | 기존 30일/90일 연장 상태였더라도 즉시 7일 주기로 리셋됨 |
 | **3. 개별 보드에서 상품 제거** (`3.2.3`) | • 활성 `board_id`와 `card_id`가 현재 유저 소유이며 연결도 활성 | • 해당 `product_board_card`의 `is_deleted = TRUE, deleted_at = now()`<br>• 남은 활성 연결(`pbc.is_deleted = FALSE AND pb.is_deleted = FALSE`)이 **`0`개이면** 카드도 소프트 삭제 | 다른 활성 보드에 연결이 남아 있으면 유지, 0개(고아 상품)면 휴지통 이동 |
 | **4. 보드 자체 삭제** (`RQ-BOR-D7`) | • `board.modifiable == TRUE`<br>• `board.is_deleted == FALSE` | • 해당 보드의 활성 `product_board_card` 연결을 소프트 삭제하고 보드도 소프트 삭제 (`board.is_deleted = TRUE, deleted_at = now()`)<br>• 해당 보드에 속했던 카드들 중 남은 활성 연결이 **`0`개인 고아 카드들만** 일괄 소프트 삭제 | 다른 활성 보드에도 속한 카드는 유지되고 고아 카드만 휴지통 이동 |
 | **5. 상품 전체 삭제 (상세/재발견)** (`RQ-DTL-56`, `RQ-RED-E5`) | • `card.user_id == currentUserId`<br>• `card.is_deleted == FALSE` | • 활성 `product_board_card` 연결을 소프트 삭제하고 행은 보존<br>• `card.is_deleted = TRUE`, `card.deleted_at = now()`, `card.updated_at = now()`<br>• 재발견 경로는 `REDISCOVERY_DELETE` 이벤트 기록 | 모든 일반 보드 및 재발견에서 즉시 제외 |

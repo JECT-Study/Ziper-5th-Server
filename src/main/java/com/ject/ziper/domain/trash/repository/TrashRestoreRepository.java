@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import com.ject.ziper.domain.product.entity.ProductCard;
 import com.ject.ziper.domain.trash.dto.RestoreBoardItemResponse;
 
 @Repository
@@ -55,11 +56,11 @@ public class TrashRestoreRepository {
 				    status = 'PLANNED',
 				    rediscovery_stage = 0,
 				    last_interacted_at = CURRENT_TIMESTAMP,
-				    next_rediscovery_at = CURRENT_TIMESTAMP + INTERVAL '14 days',
+				    next_rediscovery_at = CURRENT_TIMESTAMP + ? * INTERVAL '1 second',
 				    updated_at = CURRENT_TIMESTAMP
 				WHERE id = ? AND user_id = ? AND is_deleted = TRUE
 				  AND deleted_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
-				""", cardId, userId);
+				""", ProductCard.INITIAL_REDISCOVERY_INTERVAL.toSeconds(), cardId, userId);
 	}
 
 	public void softDeleteActiveLinks(Long cardId) {
