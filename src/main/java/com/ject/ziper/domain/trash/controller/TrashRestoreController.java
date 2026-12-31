@@ -42,7 +42,7 @@ public class TrashRestoreController {
 	}
 
 	@PostMapping("/restore")
-	@Operation(summary = "휴지통 상품 지정 보드 복구", description = "현재 소유한 활성 보드 1개 이상을 새로 선택하여 상품을 연결하고 최초 14일 재발견 주기로 초기화합니다.")
+	@Operation(summary = "휴지통 상품 지정 보드 복구", description = "현재 소유한 활성 보드 1개 이상을 새로 선택하여 상품을 연결하고 최초 7일 재발견 주기로 초기화합니다.")
 	@ApiResponse(responseCode = "204", description = "복구 완료")
 	public ResponseEntity<Void> restoreProduct(@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt,
 			@Parameter(description = "휴지통 상품 카드 ID", example = "10") @PathVariable Long productId,

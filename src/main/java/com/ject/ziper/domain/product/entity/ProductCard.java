@@ -20,7 +20,7 @@ import com.ject.ziper.domain.product.link.entity.ProductLinkStatus;
 @Entity
 @Table(name = "product_cards", schema = "ziper")
 public class ProductCard {
-	public static final Duration INITIAL_REDISCOVERY_INTERVAL = Duration.ofDays(14);
+	public static final Duration INITIAL_REDISCOVERY_INTERVAL = Duration.ofDays(7);
 	public static final Duration STAGE_1_REDISCOVERY_INTERVAL = Duration.ofDays(30);
 	public static final Duration STAGE_2_REDISCOVERY_INTERVAL = Duration.ofDays(90);
 

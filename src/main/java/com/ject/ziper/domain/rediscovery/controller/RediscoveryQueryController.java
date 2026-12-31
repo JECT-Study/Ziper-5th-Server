@@ -29,7 +29,7 @@ public class RediscoveryQueryController {
 	}
 
 	@GetMapping("/cards")
-	@Operation(summary = "재발견 스와이프 큐 조회", description = "마지막 상세 조회·원본 이동(또는 저장) 후 14일, 유지 선택 후 30일·90일 주기가 도래한 본인의 구매 예정 상품을 조회합니다. 휴지통·구매 완료·원본 삭제(REMOVED) 상품은 제외하고 품절(SOLD_OUT)은 포함합니다. 최근 30일 상품 저장 빈도가 높은 보드에 속한 상품을 먼저 반환하며, 동일 상품은 한 번만 반환합니다. 조회만 하며 재발견 주기는 변경하지 않습니다.")
+	@Operation(summary = "재발견 스와이프 큐 조회", description = "마지막 상세 조회·원본 이동(또는 저장) 후 7일, 유지 선택 후 30일·90일 주기가 도래한 본인의 구매 예정 상품을 조회합니다. 휴지통·구매 완료·원본 삭제(REMOVED) 상품은 제외하고 품절(SOLD_OUT)은 포함합니다. 최근 30일 상품 저장 빈도가 높은 보드에 속한 상품을 먼저 반환하며, 동일 상품은 한 번만 반환합니다. 조회만 하며 재발견 주기는 변경하지 않습니다.")
 	public ResponseEntity<RediscoveryCardListResponse> getQueue(
 			@Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
 		return ResponseEntity.ok(queryFacade.getQueue(extractUserId(jwt)));

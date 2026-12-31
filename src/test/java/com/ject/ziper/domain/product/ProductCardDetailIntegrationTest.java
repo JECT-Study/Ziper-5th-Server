@@ -170,7 +170,7 @@ class ProductCardDetailIntegrationTest extends PostgresTestSupport {
 	}
 
 	@Test
-	void 재발견2단계카드가있을때_상세조회를호출하면_전체필드반환과14일리셋및VIEW이벤트가저장된다() throws Exception {
+	void 재발견2단계카드가있을때_상세조회를호출하면_전체필드반환과7일리셋및VIEW이벤트가저장된다() throws Exception {
 		ImageUploadResponse uploaded = fileImageService.uploadDirectImage(owner.getId(), createJpeg(400, 400),
 				"thumb.jpg", "image/jpeg", 4096);
 		String longTitle = "오버핏 코튼 스트라이프 셔츠 ".repeat(8).trim();
@@ -220,12 +220,12 @@ class ProductCardDetailIntegrationTest extends PostgresTestSupport {
 		Instant lastInteractedAt = Instant.parse(json.path("lastInteractedAt").asText());
 		Instant nextRediscoveryAt = Instant.parse(json.path("nextRediscoveryAt").asText());
 		assertThat(lastInteractedAt).isAfter(past);
-		assertThat(Duration.between(lastInteractedAt, nextRediscoveryAt)).isEqualTo(Duration.ofDays(14));
+		assertThat(Duration.between(lastInteractedAt, nextRediscoveryAt)).isEqualTo(Duration.ofDays(7));
 
 		ProductCard reloaded = productCardRepository.findById(cardId).orElseThrow();
 		assertThat(reloaded.getRediscoveryStage()).isZero();
 		assertThat(Duration.between(reloaded.getLastInteractedAt(), reloaded.getNextRediscoveryAt()))
-				.isEqualTo(Duration.ofDays(14));
+				.isEqualTo(Duration.ofDays(7));
 
 		List<UserCardEvent> events = userCardEventRepository.findAllByCardIdOrderByViewedAtDescIdDesc(cardId);
 		assertThat(events).singleElement().satisfies(event -> {
@@ -269,7 +269,7 @@ class ProductCardDetailIntegrationTest extends PostgresTestSupport {
 	}
 
 	@Test
-	void 재발견2단계카드가있을때_원본이동이벤트를호출하면_상태변경없이14일리셋과OPEN이벤트가저장된다() throws Exception {
+	void 재발견2단계카드가있을때_원본이동이벤트를호출하면_상태변경없이7일리셋과OPEN이벤트가저장된다() throws Exception {
 		long cardId = registerCard(ownerToken,
 				Map.of("productUrl", "https://www.musinsa.com/products/3333333", "productTitle", "원본 이동 테스트 자켓",
 						"price", 129000, "fallbackIcon", "TOP", "boardIds", List.of(defaultBoard.getId()), "tags",
@@ -291,7 +291,7 @@ class ProductCardDetailIntegrationTest extends PostgresTestSupport {
 		JsonNode json = objectMapper.readTree(body);
 		Instant lastInteractedAt = Instant.parse(json.path("lastInteractedAt").asText());
 		Instant nextRediscoveryAt = Instant.parse(json.path("nextRediscoveryAt").asText());
-		assertThat(Duration.between(lastInteractedAt, nextRediscoveryAt)).isEqualTo(Duration.ofDays(14));
+		assertThat(Duration.between(lastInteractedAt, nextRediscoveryAt)).isEqualTo(Duration.ofDays(7));
 
 		ProductCard reloaded = productCardRepository.findById(cardId).orElseThrow();
 		assertThat(reloaded.getStatus()).isEqualTo(ProductCardStatus.PLANNED);

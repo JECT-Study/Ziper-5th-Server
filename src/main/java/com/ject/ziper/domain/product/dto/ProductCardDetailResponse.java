@@ -31,7 +31,7 @@ public record ProductCardDetailResponse(
 		@Schema(description = "메타데이터 출처 (CLIENT | MANUAL)", example = "CLIENT", requiredMode = RequiredMode.REQUIRED) MetadataSource metadataSource,
 		@Schema(description = "상품 카드 상태 (PLANNED | PURCHASED)", example = "PLANNED", requiredMode = RequiredMode.REQUIRED) ProductCardStatus status,
 		@Schema(description = "공유 상품 링크 상태 정보", requiredMode = RequiredMode.REQUIRED) ProductLinkStatusResponse link,
-		@Schema(description = "현재 재발견 단계 (0: 14일, 1: 30일, 2: 90일)", example = "0", requiredMode = RequiredMode.REQUIRED) int rediscoveryStage,
+		@Schema(description = "현재 재발견 단계 (0: 7일, 1: 30일, 2: 90일)", example = "0", requiredMode = RequiredMode.REQUIRED) int rediscoveryStage,
 		@Schema(description = "마지막 상호작용 시각 (UTC ISO-8601)", example = "2026-11-21T12:00:00Z", requiredMode = RequiredMode.REQUIRED) Instant lastInteractedAt,
 		@Schema(description = "다음 재발견 예정 시각 (UTC ISO-8601)", example = "2026-12-05T12:00:00Z", requiredMode = RequiredMode.REQUIRED) Instant nextRediscoveryAt,
 		@Schema(description = "연결된 해시태그 목록 (기본 태그 우선, ID 오름차순)", requiredMode = RequiredMode.REQUIRED) List<TagResponse> tags,
