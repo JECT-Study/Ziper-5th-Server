@@ -245,7 +245,7 @@ class ProductCardRegistrationIntegrationTest extends PostgresTestSupport {
 		assertThat(savedCard.getImageStatus()).isEqualTo(ProductImageStatus.PENDING);
 		assertThat(savedCard.getRediscoveryStage()).isZero();
 		assertThat(Duration.between(savedCard.getLastInteractedAt(), savedCard.getNextRediscoveryAt()))
-				.isEqualTo(Duration.ofDays(14));
+				.isEqualTo(Duration.ofDays(7));
 		assertThat(savedCard.isDeleted()).isFalse();
 
 		ProductLink link = productLinkRepository.findByCanonicalUrl("https://www.musinsa.com/products/9876543")

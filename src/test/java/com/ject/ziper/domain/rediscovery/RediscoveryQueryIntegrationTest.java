@@ -242,7 +242,7 @@ class RediscoveryQueryIntegrationTest extends PostgresTestSupport {
 	}
 
 	@Test
-	void 재발견대상카드의상세를조회한상태_재발견큐를다시조회하면_14일리셋으로제외되고홈대기수도줄어든다() throws Exception {
+	void 재발견대상카드의상세를조회한상태_재발견큐를다시조회하면_7일리셋으로제외되고홈대기수도줄어든다() throws Exception {
 		Long boardId = insertBoard(userId, "기본 보드", now.minus(100, ChronoUnit.DAYS));
 		Long viewed = card(userId, boardId, "AVAILABLE", "PLANNED", false, now.minus(1, ChronoUnit.DAYS));
 		Long untouched = card(userId, boardId, "AVAILABLE", "PLANNED", false, now.minus(1, ChronoUnit.DAYS));
@@ -258,7 +258,7 @@ class RediscoveryQueryIntegrationTest extends PostgresTestSupport {
 				.queryForObject("SELECT next_rediscovery_at FROM ziper.product_cards WHERE id = ?", Timestamp.class,
 						viewed)
 				.toInstant();
-		assertThat(nextRediscoveryAt).isAfter(now.plus(13, ChronoUnit.DAYS));
+		assertThat(nextRediscoveryAt).isAfter(now.plus(6, ChronoUnit.DAYS)).isBefore(now.plus(8, ChronoUnit.DAYS));
 	}
 
 	@Test
